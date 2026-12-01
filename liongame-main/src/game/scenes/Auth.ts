@@ -2,6 +2,7 @@ import { Scene } from "phaser";
 import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
 import { playSoundEffect } from "../audio";
 import { setGuestMode, isGuestMode, supabase } from "../supabaseClient";
+import { loadAccountMarbleAppearance } from "../appearanceSync";
 
 type AuthLaunchData = { forceLogin?: boolean };
 
@@ -37,6 +38,7 @@ export class Auth extends Scene {
         const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
         if (data.session?.user) {
           setGuestMode(false);
+          await loadAccountMarbleAppearance();
           this.scene.start("Lobby");
           return;
         }
@@ -106,6 +108,7 @@ export class Auth extends Scene {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return this.finishRequest(message, "이메일 또는 비밀번호를 확인해 주세요.");
       setGuestMode(false);
+      await loadAccountMarbleAppearance();
       playSoundEffect("ui");
       this.scene.start("Lobby");
     } catch {
@@ -129,6 +132,7 @@ export class Auth extends Scene {
         return this.finishRequest(message, "가입 확인 이메일을 보냈습니다. 메일의 확인 링크를 누른 뒤 로그인해 주세요.");
       }
       setGuestMode(false);
+      await loadAccountMarbleAppearance();
       this.scene.start("Lobby");
     } catch {
       this.finishRequest(message, "가입 연결에 실패했습니다. 인터넷 연결을 확인해 주세요.");

@@ -27,6 +27,7 @@ import { createMarbleArtwork, marbleAppearanceTextureId } from "../marbleArtwork
 import { isGuestMode, setGuestMode, supabase } from "../supabaseClient";
 import { loadSignedInPlayerProfile, saveSignedInPlayerProfile } from "../profile";
 import { loadPlayerRecords } from "../records";
+import { loadAccountMarbleAppearance, saveAccountMarbleAppearance } from "../appearanceSync";
 
 export class Lobby extends Scene {
   private viewObjects: Phaser.GameObjects.GameObject[] = [];
@@ -273,21 +274,12 @@ export class Lobby extends Scene {
       }).setOrigin(0, 0.5));
       this.keep(this.add.rectangle(x, y - 4, 210, 86, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true })
-        .on("pointerdown", () => {
-          this.marbleAppearance = { kind: "animal", animal: animal.id };
-          this.customizationMessage = "";
-          saveMarbleAppearance(this.marbleAppearance);
-          playSoundEffect("ui");
-          this.showMarbleCustomization();
-        }));
+        .on("pointerdown", () => { void this.selectAnimalMarble(animal.id); }));
     });
     this.addActionButton(1320, "내 이미지 선택", "PNG · JPG · WebP · 사진 중앙을 동그랗게 잘라 적용", () => this.chooseMarbleImage());
     if (this.marbleAppearance.kind === "custom") {
       this.addActionButton(1475, "기본 동물로 바꾸기", "동물 구슬 목록에서 다시 선택할 수 있습니다", () => {
-        this.marbleAppearance = { kind: "animal", animal: "lion" };
-        this.customizationMessage = "";
-        saveMarbleAppearance(this.marbleAppearance);
-        this.showMarbleCustomization();
+        void this.selectAnimalMarble("lion");
       });
     }
     if (this.customizationMessage) this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1580, this.customizationMessage, {
@@ -339,7 +331,7 @@ export class Lobby extends Scene {
       }
       const sourceUrl = URL.createObjectURL(file);
       const image = new Image();
-      image.onload = () => {
+      image.onload = async () => {
         try {
           const square = Math.min(image.naturalWidth, image.naturalHeight);
           const canvas = document.createElement("canvas");
@@ -363,7 +355,12 @@ export class Lobby extends Scene {
           const appearance = { kind: "custom" as const, dataUrl };
           if (!saveMarbleAppearance(appearance)) throw new Error("저장 공간이 부족합니다. 다른 이미지를 선택해 주세요.");
           this.marbleAppearance = appearance;
-          this.customizationMessage = "이미지를 구슬에 적용했습니다.";
+          const synced = await saveAccountMarbleAppearance(appearance);
+          this.customizationMessage = synced === true
+            ? "이미지를 계정과 이 기기에 저장했습니다."
+            : synced === false
+              ? "이 기기에는 적용했지만 계정 동기화에 실패했습니다. Supabase 이미지 저장 설정을 확인해 주세요."
+              : "이미지를 이 기기에 적용했습니다. 로그인하면 다른 기기와 동기화할 수 있습니다.";
         } catch (error) {
           this.customizationMessage = error instanceof Error ? error.message : "이미지를 적용하지 못했습니다.";
         } finally {
@@ -379,6 +376,19 @@ export class Lobby extends Scene {
       image.src = sourceUrl;
     };
     input.click();
+  }
+
+  private async selectAnimalMarble(animal: (typeof ANIMAL_MARBLE_OPTIONS)[number]["id"]) {
+    this.marbleAppearance = { kind: "animal", animal };
+    saveMarbleAppearance(this.marbleAppearance);
+    const synced = await saveAccountMarbleAppearance(this.marbleAppearance);
+    this.customizationMessage = synced === true
+      ? "선택한 동물을 계정과 이 기기에 저장했습니다."
+      : synced === false
+        ? "이 기기에는 적용했지만 계정 동기화에 실패했습니다. Supabase 이미지 저장 설정을 확인해 주세요."
+        : "선택한 동물을 이 기기에 적용했습니다. 로그인하면 다른 기기와 동기화할 수 있습니다.";
+    playSoundEffect("ui");
+    this.showMarbleCustomization();
   }
 
   private drawIcon(kind: string, x: number, y: number) {
