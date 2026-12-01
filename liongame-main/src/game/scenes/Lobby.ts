@@ -25,6 +25,7 @@ import {
 } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId } from "../marbleArtwork";
 import { isGuestMode, setGuestMode, supabase } from "../supabaseClient";
+import { loadSignedInPlayerProfile, saveSignedInPlayerProfile } from "../profile";
 
 export class Lobby extends Scene {
   private viewObjects: Phaser.GameObjects.GameObject[] = [];
@@ -188,6 +189,35 @@ export class Lobby extends Scene {
       color: "#b8d2d9", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0.5));
     this.addActionButton(1390, "구슬 커스터마이징", "동물 구슬을 고르거나 내 이미지를 넣어 보세요", () => this.showMarbleCustomization());
+    this.addActionButton(1270, "플레이어 프로필", "온라인 대기실과 점수판에 표시할 이름을 설정하세요", () => { void this.editPlayerProfile(); });
+  }
+
+  private async editPlayerProfile() {
+    const profile = await loadSignedInPlayerProfile();
+    if (!profile) {
+      window.alert("프로필은 로그인한 계정에 저장됩니다. 먼저 계정에 로그인해 주세요.");
+      return;
+    }
+    const name = window.prompt("온라인 대기실과 점수판에 표시할 이름을 입력하세요. (최대 16자)", profile.name);
+    if (name === null) return;
+    const normalizedName = name.trim().slice(0, 16);
+    if (!normalizedName) {
+      window.alert("이름을 한 글자 이상 입력해 주세요.");
+      return;
+    }
+    const choices = ANIMAL_MARBLE_OPTIONS.map((animal, index) => `${index + 1}. ${animal.emoji} ${animal.name}`).join("\n");
+    const currentIndex = Math.max(0, ANIMAL_MARBLE_OPTIONS.findIndex((animal) => animal.emoji === profile.avatar)) + 1;
+    const selection = window.prompt(`프로필 동물을 선택하세요. 번호를 입력하세요.\n${choices}`, String(currentIndex));
+    if (selection === null) return;
+    const avatar = ANIMAL_MARBLE_OPTIONS[Number(selection) - 1]?.emoji;
+    if (!avatar) {
+      window.alert("목록에 있는 번호를 입력해 주세요.");
+      return;
+    }
+    const saved = await saveSignedInPlayerProfile({ name: normalizedName, avatar });
+    window.alert(saved
+      ? `${avatar} ${normalizedName} 프로필을 계정에 저장했습니다.`
+      : "프로필을 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.");
   }
 
   private showMarbleCustomization() {
@@ -596,7 +626,8 @@ export class Lobby extends Scene {
     this.onlineMessage = "방을 만들고 있습니다…";
     this.showOnline();
     try {
-      this.onlineRoom = await OnlineRoom.create(title, password, this.onlineDirectory, this.marbleAppearance);
+      const profile = await loadSignedInPlayerProfile();
+      this.onlineRoom = await OnlineRoom.create(title, password, this.onlineDirectory, this.marbleAppearance, profile ?? { name: "게스트", avatar: "🦁" });
       this.showWaitingRoom();
     } catch (error) {
       this.onlineMessage = error instanceof Error ? error.message : "방을 만들지 못했습니다.";
@@ -616,7 +647,8 @@ export class Lobby extends Scene {
     this.onlineMessage = "방에 참가하고 있습니다…";
     this.showOnline();
     try {
-      this.onlineRoom = await OnlineRoom.join(listing, password, this.onlineDirectory, this.marbleAppearance);
+      const profile = await loadSignedInPlayerProfile();
+      this.onlineRoom = await OnlineRoom.join(listing, password, this.onlineDirectory, this.marbleAppearance, profile ?? { name: "게스트", avatar: "🦁" });
       this.showWaitingRoom();
     } catch (error) {
       this.onlineMessage = error instanceof Error ? error.message : "방에 참가하지 못했습니다.";
@@ -644,7 +676,7 @@ export class Lobby extends Scene {
     const updateRoster = (players: OnlinePlayer[]) => {
       if (!roster.active) return;
       roster.setText(players.slice(0, 4).map((player, index) =>
-        `플레이어 ${index + 1}${player.isHost ? " · 방장" : ""}${player.playerId === room.playerId ? " (나)" : ""}`,
+        `${player.profile.avatar} ${player.profile.name === "플레이어" ? `플레이어 ${index + 1}` : player.profile.name}${player.isHost ? " · 방장" : ""}${player.playerId === room.playerId ? " (나)" : ""}`,
       ).join("\n"));
       startButton?.setAlpha(room.isHost && players.length >= 2 ? 1 : 0.45);
     };
@@ -675,6 +707,7 @@ export class Lobby extends Scene {
           obstaclesEnabled: this.obstaclesEnabled,
           playerIds: players.map((player) => player.playerId),
           playerAppearances: players.map((player) => player.appearance),
+          playerProfiles: players.map((player) => player.profile),
         };
         void room.startGame(info).then((sent) => {
           if (sent) this.launchOnlineGame(room, info);
@@ -708,6 +741,7 @@ export class Lobby extends Scene {
       onlineRoom: room,
       onlinePlayerIds: info.playerIds,
       marbleAppearances: info.playerAppearances,
+      onlinePlayerProfiles: info.playerProfiles,
     });
   }
 

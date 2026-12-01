@@ -13,6 +13,7 @@ import { OnlineRoom, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
+import type { PlayerProfile } from "../profile";
 
 type GameLaunchData = {
   initialMapIndex?: number;
@@ -22,6 +23,7 @@ type GameLaunchData = {
   obstaclesEnabled?: boolean;
   onlineRoom?: OnlineRoom;
   onlinePlayerIds?: string[];
+  onlinePlayerProfiles?: PlayerProfile[];
   computerPlayerIds?: number[];
   aiDifficulty?: AiDifficulty;
   marbleAppearances?: MarbleAppearance[];
@@ -39,6 +41,7 @@ export class Game extends Scene {
   private requestEndGame: (() => void) | null = null;
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
+  private onlinePlayerProfiles: PlayerProfile[] = [];
   private onlineLocalShotPending = false;
   private onlineObstaclesEnabled = true;
   private computerPlayerIds: number[] = [];
@@ -57,6 +60,7 @@ export class Game extends Scene {
     this.initialScores = data.initialScores;
     this.onlineRoom = data.onlineRoom ?? null;
     this.onlinePlayerIds = data.onlinePlayerIds ?? [];
+    this.onlinePlayerProfiles = data.onlinePlayerProfiles ?? [];
     this.onlineLocalShotPending = false;
     this.onlineObstaclesEnabled = data.obstaclesEnabled ?? true;
     this.computerPlayerIds = data.computerPlayerIds ?? [];
@@ -163,7 +167,9 @@ export class Game extends Scene {
       const left = scorecardStartX + i * (scorecardWidth + scorecardGap);
       scorecardBackgrounds.push(this.add.graphics().setDepth(5));
       const aiNumber = this.computerPlayerIds.indexOf(i) + 1;
-      const playerName = this.computerPlayerIds.length === 0
+      const playerName = this.onlineRoom && this.onlinePlayerProfiles[i]
+        ? `${this.onlinePlayerProfiles[i].avatar} ${this.onlinePlayerProfiles[i].name === "플레이어" ? `플레이어 ${i + 1}` : this.onlinePlayerProfiles[i].name.slice(0, 10)}`
+        : this.computerPlayerIds.length === 0
         ? `플레이어 ${i + 1}`
         : i === 0 ? "나" : `컴퓨터 ${aiNumber}`;
       scorecardNames.push(this.add.text(left + 23, scorecardY - 14, playerName, {
@@ -521,6 +527,7 @@ export class Game extends Scene {
         obstaclesEnabled: this.onlineRoom ? this.onlineObstaclesEnabled : undefined,
         onlineRoom: this.onlineRoom ?? undefined,
         onlinePlayerIds: this.onlinePlayerIds,
+        onlinePlayerProfiles: this.onlinePlayerProfiles,
         computerPlayerIds: this.computerPlayerIds,
         aiDifficulty: this.aiDifficulty,
         marbleAppearances: this.marbleAppearances,

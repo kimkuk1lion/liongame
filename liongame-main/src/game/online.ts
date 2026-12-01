@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { GameSnapshot } from "../system";
 import type { MarbleAppearance } from "./settings";
+import type { PlayerProfile } from "./profile";
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
 export type OnlinePlayer = {
@@ -8,6 +9,7 @@ export type OnlinePlayer = {
   isHost: boolean;
   joinedAt: number;
   appearance: MarbleAppearance;
+  profile: PlayerProfile;
 };
 
 export type OnlineStartInfo = {
@@ -15,6 +17,7 @@ export type OnlineStartInfo = {
   obstaclesEnabled: boolean;
   playerIds: string[];
   playerAppearances: MarbleAppearance[];
+  playerProfiles: PlayerProfile[];
 };
 
 export type OnlineShot = {
@@ -150,22 +153,23 @@ export class OnlineRoom {
     readonly hasPassword: boolean,
     private readonly password: string,
     private readonly appearance: MarbleAppearance,
+    private readonly profile: PlayerProfile,
   ) {}
 
-  static async create(title: string, password: string, directory: OnlineDirectory, appearance: MarbleAppearance) {
-    const room = new OnlineRoom(createRoomCode(), true, title, Boolean(password), password, appearance);
+  static async create(title: string, password: string, directory: OnlineDirectory, appearance: MarbleAppearance, profile: PlayerProfile) {
+    const room = new OnlineRoom(createRoomCode(), true, title, Boolean(password), password, appearance, profile);
     room.directory = directory;
     await room.connect();
     await directory.setRoom(room.code, { code: room.code, title, hasPassword: Boolean(password), playerCount: 1 });
     return room;
   }
 
-  static async join(listing: OnlineRoomListing, password: string, directory: OnlineDirectory, appearance: MarbleAppearance) {
+  static async join(listing: OnlineRoomListing, password: string, directory: OnlineDirectory, appearance: MarbleAppearance, profile: PlayerProfile) {
     const normalizedCode = listing.code.trim().toUpperCase();
     if (!/^[A-HJ-NP-Z2-9]{8}$/.test(normalizedCode)) {
       throw new Error("방 코드는 영문 대문자와 숫자 8자리입니다.");
     }
-    const room = new OnlineRoom(normalizedCode, false, listing.title, listing.hasPassword, password, appearance);
+    const room = new OnlineRoom(normalizedCode, false, listing.title, listing.hasPassword, password, appearance, profile);
     room.directory = directory;
     await room.connect();
     await new Promise((resolve) => window.setTimeout(resolve, 450));
@@ -194,6 +198,7 @@ export class OnlineRoom {
           isHost: member.isHost,
           joinedAt: member.joinedAt,
           appearance: member.appearance ?? { kind: "animal", animal: "lion" },
+          profile: member.profile ?? { name: "플레이어", avatar: "🦁" },
         });
       }
     });
@@ -320,6 +325,7 @@ export class OnlineRoom {
                 isHost: this.isHost,
                 joinedAt: this.joinedAt,
                 appearance: this.appearance,
+                profile: this.profile,
               });
               resolve();
             } catch {
