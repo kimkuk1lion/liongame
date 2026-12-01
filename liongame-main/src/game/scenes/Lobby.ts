@@ -28,6 +28,14 @@ import { isGuestMode, setGuestMode, supabase } from "../supabaseClient";
 import { loadSignedInPlayerProfile, saveSignedInPlayerProfile } from "../profile";
 import { loadPlayerRecords } from "../records";
 import { loadAccountMarbleAppearance, saveAccountMarbleAppearance } from "../appearanceSync";
+import {
+  getFriends,
+  getIncomingFriendRequests,
+  getMyFriendCode,
+  removeFriend,
+  respondToFriendRequest,
+  sendFriendRequest,
+} from "../friends";
 
 export class Lobby extends Scene {
   private viewObjects: Phaser.GameObjects.GameObject[] = [];
@@ -191,8 +199,111 @@ export class Lobby extends Scene {
       color: "#b8d2d9", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0.5));
     this.addActionButton(1245, "내 기록", "최고 점수 · 플레이 횟수 · 승리 횟수", () => { void this.showPlayerRecords(); });
-    this.addActionButton(1405, "플레이어 프로필", "온라인 대기실과 점수판에 표시할 이름을 설정하세요", () => { void this.editPlayerProfile(); });
-    this.addActionButton(1565, "구슬 커스터마이징", "동물 구슬을 고르거나 내 이미지를 넣어 보세요", () => this.showMarbleCustomization());
+    this.addActionButton(1405, "친구", "친구 코드 · 요청 · 친구 목록", () => { void this.showFriends(); });
+    this.addActionButton(1565, "플레이어 프로필", "온라인 대기실과 점수판에 표시할 이름을 설정하세요", () => { void this.editPlayerProfile(); });
+    this.addActionButton(1725, "구슬 커스터마이징", "동물 구슬을 고르거나 내 이미지를 넣어 보세요", () => this.showMarbleCustomization());
+  }
+
+  private async showFriends() {
+    let code: string;
+    let requests: Awaited<ReturnType<typeof getIncomingFriendRequests>>;
+    let friends: Awaited<ReturnType<typeof getFriends>>;
+    try {
+      [code, requests, friends] = await Promise.all([
+        getMyFriendCode(), getIncomingFriendRequests(), getFriends(),
+      ]);
+    } catch {
+      window.alert("친구 기능은 로그인한 계정에서 사용할 수 있습니다. 로그인 상태와 데이터베이스 설정을 확인해 주세요.");
+      return;
+    }
+    this.clearView();
+    this.addHeading("친구");
+    this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 770, "내 친구 코드", {
+      color: "#315a69", fontSize: 20, fontStyle: "bold",
+    }).setOrigin(0.5));
+    this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 835, code, {
+      color: "#203448", fontSize: 38, fontStyle: "bold", backgroundColor: "#f5f0df", padding: { x: 24, y: 12 },
+    }).setOrigin(0.5));
+    const copyCode = this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 910, "친구 코드 복사", {
+      color: "#ffffff", fontSize: 18, fontStyle: "bold", backgroundColor: "#38a888", padding: { x: 20, y: 12 },
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true }));
+    copyCode.on("pointerdown", () => {
+      if (!navigator.clipboard) {
+        window.alert(`친구 코드: ${code}`);
+        return;
+      }
+      void navigator.clipboard.writeText(code)
+        .then(() => window.alert("친구 코드를 복사했습니다."))
+        .catch(() => window.alert(`친구 코드: ${code}`));
+    });
+    this.addActionButton(1050, "친구 코드로 추가", "상대의 친구 코드를 입력해 요청을 보냅니다", () => { void this.addFriendByCode(); });
+    this.addActionButton(1210, `받은 요청 ${requests.length}개`, "친구 요청을 확인하고 수락하거나 거절합니다", () => { void this.handleFriendRequests(); });
+    this.addActionButton(1370, `친구 목록 ${friends.length}명`, "등록된 친구를 확인합니다", () => { void this.showFriendList(); });
+    this.addActionButton(1530, "친구 삭제", "친구 목록에서 번호를 골라 삭제합니다", () => { void this.deleteFriend(); });
+    this.addBackButton(1730);
+  }
+
+  private async addFriendByCode() {
+    const code = window.prompt("추가할 친구의 10자리 코드를 입력하세요.");
+    if (code === null) return;
+    try {
+      await sendFriendRequest(code);
+      window.alert("친구 요청을 보냈습니다.");
+      await this.showFriends();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "친구 요청을 보내지 못했습니다.");
+    }
+  }
+
+  private async handleFriendRequests() {
+    try {
+      const requests = await getIncomingFriendRequests();
+      if (requests.length === 0) {
+        window.alert("받은 친구 요청이 없습니다.");
+        return;
+      }
+      const options = requests.map((request, index) => `${index + 1}. ${request.avatar} ${request.display_name} (${request.friend_code})`).join("\n");
+      const selected = Number(window.prompt(`처리할 요청 번호를 입력하세요.\n${options}`));
+      if (!Number.isInteger(selected) || selected < 1 || selected > requests.length) return;
+      const request = requests[selected - 1];
+      const accepted = window.confirm(`${request.display_name}님의 친구 요청을 수락할까요? 취소를 누르면 거절합니다.`);
+      await respondToFriendRequest(request.request_id, accepted);
+      window.alert(accepted ? "친구로 추가했습니다." : "친구 요청을 거절했습니다.");
+      await this.showFriends();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "친구 요청을 처리하지 못했습니다.");
+    }
+  }
+
+  private async showFriendList() {
+    try {
+      const friends = await getFriends();
+      window.alert(friends.length === 0
+        ? "아직 등록된 친구가 없습니다. 친구 코드로 요청을 보내 보세요."
+        : `친구 목록\n${friends.map((friend, index) => `${index + 1}. ${friend.avatar} ${friend.display_name} · ${friend.friend_code}`).join("\n")}`);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "친구 목록을 불러오지 못했습니다.");
+    }
+  }
+
+  private async deleteFriend() {
+    try {
+      const friends = await getFriends();
+      if (friends.length === 0) {
+        window.alert("삭제할 친구가 없습니다.");
+        return;
+      }
+      const options = friends.map((friend, index) => `${index + 1}. ${friend.avatar} ${friend.display_name}`).join("\n");
+      const selected = Number(window.prompt(`삭제할 친구 번호를 입력하세요.\n${options}`));
+      if (!Number.isInteger(selected) || selected < 1 || selected > friends.length) return;
+      const friend = friends[selected - 1];
+      if (!window.confirm(`${friend.display_name}님을 친구 목록에서 삭제할까요?`)) return;
+      await removeFriend(friend.friend_id);
+      window.alert("친구를 삭제했습니다.");
+      await this.showFriends();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "친구를 삭제하지 못했습니다.");
+    }
   }
 
   private async showPlayerRecords() {
@@ -695,15 +806,28 @@ export class Lobby extends Scene {
     this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 825, room.hasPassword ? "🔒 비밀번호 방" : "🔓 공개 방", {
       color: "#244657", fontSize: 30, fontStyle: "bold",
     }).setOrigin(0.5));
-    this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 900, "참가자", {
+    const roomInvite = this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 875,
+      `초대 코드 ${room.code} · 눌러서 복사${room.hasPassword ? " · 비밀번호는 따로 전달하세요" : ""}`, {
+        color: "#27856f", fontSize: 16, fontStyle: "bold",
+      }).setOrigin(0.5).setInteractive({ useHandCursor: true }));
+    roomInvite.on("pointerdown", () => {
+      if (!navigator.clipboard) {
+        window.alert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`);
+        return;
+      }
+      void navigator.clipboard.writeText(room.code)
+        .then(() => window.alert("방 코드를 복사했습니다. 친구에게 공유해 주세요."))
+        .catch(() => window.alert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`));
+    });
+    this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 940, "참가자", {
       color: "#315a69", fontSize: 20, fontStyle: "bold",
     }).setOrigin(0.5));
-    const roster = this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1015, "연결 중…", {
+    const roster = this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1035, "연결 중…", {
       color: "#315a69", fontSize: 22, align: "center", lineSpacing: 16,
     }).setOrigin(0.5));
     const updateRoster = (players: OnlinePlayer[]) => {
       if (!roster.active) return;
-      roster.setText(players.slice(0, 4).map((player, index) =>
+      roster.setText(players.slice(0, 4).map((player) =>
         `${player.profile.avatar} ${player.profile.name === "플레이어" ? `플레이어 ${index + 1}` : player.profile.name}${player.isHost ? " · 방장" : ""}${player.playerId === room.playerId ? " (나)" : ""}`,
       ).join("\n"));
       startButton?.setAlpha(room.isHost && players.length >= 2 ? 1 : 0.45);
@@ -717,7 +841,7 @@ export class Lobby extends Scene {
       this.showOnline();
     });
     if (room.isHost) {
-      const buttonY = 1220;
+      const buttonY = 1260;
       this.keep(this.add.graphics()).fillStyle(0x38a888, 1).fillRoundedRect(255, buttonY - 58, 570, 116, 25);
       startButton = this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, buttonY, 570, 116, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
@@ -742,13 +866,13 @@ export class Lobby extends Scene {
         });
       });
     } else {
-      this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1220, "방장이 게임을 시작할 때까지 기다려 주세요.", {
+      this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1260, "방장이 게임을 시작할 때까지 기다려 주세요.", {
         color: "#607887", fontSize: 19,
       }).setOrigin(0.5));
       room.onGameStarted((info) => this.launchOnlineGame(room, info));
     }
     updateRoster(room.players);
-    this.addBackButton(1450, () => {
+    this.addBackButton(1530, () => {
       if (room.isHost) void room.close(); else void room.leave();
       this.onlineRoom = null;
       this.showMenu();
