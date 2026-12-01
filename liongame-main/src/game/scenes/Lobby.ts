@@ -26,6 +26,7 @@ import {
 import { createMarbleArtwork, marbleAppearanceTextureId } from "../marbleArtwork";
 import { isGuestMode, setGuestMode, supabase } from "../supabaseClient";
 import { loadSignedInPlayerProfile, saveSignedInPlayerProfile } from "../profile";
+import { loadPlayerRecords } from "../records";
 
 export class Lobby extends Scene {
   private viewObjects: Phaser.GameObjects.GameObject[] = [];
@@ -185,11 +186,28 @@ export class Lobby extends Scene {
         card.action();
       });
     });
-    this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1190, "가볍게 즐기고, 멋지게 한 판!", {
+    this.keep(this.add.text(GAME_WINDOW_WIDTH / 2, 1135, "가볍게 즐기고, 멋지게 한 판!", {
       color: "#b8d2d9", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0.5));
-    this.addActionButton(1390, "구슬 커스터마이징", "동물 구슬을 고르거나 내 이미지를 넣어 보세요", () => this.showMarbleCustomization());
-    this.addActionButton(1270, "플레이어 프로필", "온라인 대기실과 점수판에 표시할 이름을 설정하세요", () => { void this.editPlayerProfile(); });
+    this.addActionButton(1245, "내 기록", "최고 점수 · 플레이 횟수 · 승리 횟수", () => { void this.showPlayerRecords(); });
+    this.addActionButton(1405, "플레이어 프로필", "온라인 대기실과 점수판에 표시할 이름을 설정하세요", () => { void this.editPlayerProfile(); });
+    this.addActionButton(1565, "구슬 커스터마이징", "동물 구슬을 고르거나 내 이미지를 넣어 보세요", () => this.showMarbleCustomization());
+  }
+
+  private async showPlayerRecords() {
+    const records = await loadPlayerRecords();
+    if (!records) {
+      window.alert("기록은 로그인한 계정에 저장됩니다. 먼저 계정에 로그인해 주세요.");
+      return;
+    }
+    const winRate = records.gamesPlayed === 0 ? 0 : Math.round((records.wins / records.gamesPlayed) * 100);
+    window.alert([
+      "내 게임 기록",
+      `최고 점수: ${records.bestScore}점`,
+      `플레이 횟수: ${records.gamesPlayed}회`,
+      `승리 횟수: ${records.wins}회`,
+      `승률: ${winRate}%`,
+    ].join("\n"));
   }
 
   private async editPlayerProfile() {

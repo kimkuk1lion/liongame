@@ -14,6 +14,7 @@ import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "..
 import { loadMarbleAppearance, loadObstaclesEnabled, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
+import { recordAccountGame } from "../records";
 
 type GameLaunchData = {
   initialMapIndex?: number;
@@ -282,6 +283,7 @@ export class Game extends Scene {
     board.add([background, terrain, pullLine, launchLine, aimFan, descriptionText, targetHoleMarker, targetHolePulse, turnMarker]);
 
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
+    let gameRecordSaved = false;
     let runComputerTurn: ((turn: number) => void) | null = null;
     let onlineDeparturePending = false;
     const system = new System(
@@ -347,6 +349,17 @@ export class Game extends Scene {
         if (this.onlineRoom && this.onlineLocalShotPending && previousState === "moving" && args.state !== "moving") {
           this.onlineLocalShotPending = false;
           void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
+        }
+        if (args.state === "game_over" && !gameRecordSaved) {
+          gameRecordSaved = true;
+          if (!this.manuallyEnded) {
+            const playerIndex = this.onlineRoom ? this.onlinePlayerIds.indexOf(this.onlineRoom.playerId) : 0;
+            const playerMarble = args.marbles[playerIndex];
+            const remaining = args.marbles.filter((marble) => marble.alive).length;
+            if (playerMarble) {
+              void recordAccountGame(playerMarble.score, remaining === 1 && playerMarble.alive);
+            }
+          }
         }
         previousState = args.state;
 
