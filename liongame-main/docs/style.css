@@ -13,7 +13,7 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: #f0f3ed;
+  background-color: #eaf2ee;
   font-family: "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif;
 }
 
@@ -21,7 +21,7 @@ body {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background-color: #f0f3ed;
+  background-color: #eaf2ee;
 }
 
 #game-container canvas {

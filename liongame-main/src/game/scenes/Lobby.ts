@@ -64,7 +64,14 @@ export class Lobby extends Scene {
   preload() {
     this.load.setPath("assets");
     this.load.image("ui-button-green", "kenney/button_green.png");
+    this.load.image("ui-button-blue", "kenney/button_blue.png");
     this.load.image("ui-button-neutral", "kenney/button_neutral.png");
+    this.load.image("ui-button-round", "kenney/button_round.png");
+    this.load.image("map-bg-grass", "kenney/background_grass.png");
+    this.load.image("map-bg-stone", "kenney/background_stone.png");
+    this.load.image("map-bg-sandstone", "kenney/background_sandstone.png");
+    this.load.image("map-hole", "kenney/hole.png");
+    this.load.image("map-block", "kenney/block_narrow.png");
   }
 
   create() {
@@ -111,10 +118,10 @@ export class Lobby extends Scene {
   }
 
   private drawLobbyBackdrop() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f3ed).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0xf9faf6).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xeaf2ee).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0xf7fbf8).setOrigin(0);
     const decor = this.add.graphics();
-    decor.lineStyle(1, 0xdeddd4, 0.9).lineBetween(72, 620, GAME_WINDOW_WIDTH - 72, 620);
+    decor.lineStyle(2, 0xb6d9d4, 0.9).lineBetween(72, 620, GAME_WINDOW_WIDTH - 72, 620);
   }
 
   private drawMascot(x: number, y: number) {
@@ -142,25 +149,20 @@ export class Lobby extends Scene {
       const y = 850;
       const width = 430;
       const height = 190;
-      const art = this.keep(this.add.graphics());
-      const draw = (hover = false) => {
-        art.clear();
-        art.fillStyle(primary ? (hover ? 0x3c614b : 0x345640) : (hover ? 0xf0efe9 : 0xf8f7f2), 1)
-        .fillRoundedRect(x - width / 2, y - height / 2, width, height, 20);
-        art.lineStyle(1, primary ? 0x345640 : 0xd8d8cf, 1)
-          .strokeRoundedRect(x - width / 2, y - height / 2, width, height, 20);
-      };
-      draw();
+      const art = this.keep(this.add.nineslice(
+        x, y, primary ? "ui-button-green" : "ui-button-blue", undefined,
+        width, height, 22, 22, 22, 22,
+      ));
       const plate = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       this.keep(fitGameText(addGameText(this, x, y - 10, title === "플레이" ? "혼자 플레이" : title, {
-        color: primary ? "#f8f7f2" : "#25352d", fontSize: 27, fontStyle: "bold",
+        color: "#ffffff", fontSize: 27, fontStyle: "bold", stroke: primary ? "#087a52" : "#075781", strokeThickness: 2,
       }).setOrigin(0.5), width - 48, 42));
       this.keep(fitGameText(addGameText(this, x, y + 30, primary ? "컴퓨터와 대전" : "방을 만들거나 참여하기", {
-        color: primary ? "#dce6dd" : "#777c73", fontSize: 15,
+        color: "#ffffff", fontSize: 15, stroke: primary ? "#087a52" : "#075781", strokeThickness: 1,
       }).setOrigin(0.5), width - 48, 32));
-      plate.on("pointerover", () => draw(true));
-      plate.on("pointerout", () => draw());
+      plate.on("pointerover", () => art.setScale(1.025));
+      plate.on("pointerout", () => art.setScale(1));
       plate.on("pointerdown", () => { playSoundEffect("ui"); action(); });
     };
     mainCard(305, "플레이", true, () => this.showStart());
@@ -171,7 +173,7 @@ export class Lobby extends Scene {
       const width = 430;
       const height = 88;
       const art = this.keep(this.add.nineslice(x, y, "ui-button-neutral", undefined, width, height, 20, 20, 12, 12)
-        .setTint(0xf8f7f2));
+        .setTint(0xffffff));
       const button = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       this.keep(fitGameText(addGameText(this, x - 190, y - 12, label, {
@@ -198,22 +200,16 @@ export class Lobby extends Scene {
     ];
     utilities.forEach(({ x, label, action }) => {
       const y = 1260;
-      const art = this.keep(this.add.graphics());
-      const draw = (hover = false) => {
-        art.clear();
-        art.fillStyle(hover ? 0xe3eae0 : 0xf9faf6, 1)
-          .fillRoundedRect(x - 100, y - 30, 200, 60, 16);
-        art.lineStyle(1, 0xdce3d9, 1).strokeRoundedRect(x - 100, y - 30, 200, 60, 16);
-      };
-      draw();
+      const art = this.keep(this.add.nineslice(x, y, "ui-button-round", undefined, 200, 60, 18, 18, 18, 18)
+        .setTint(0xf5fbf8));
       const button = this.keep(this.add.rectangle(x, y, 200, 60, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       const text = this.keep(addGameText(this, x, y, label, {
-        color: "#667166", fontSize: 15,
+        color: "#315b54", fontSize: 15, fontStyle: "bold",
       }).setOrigin(0.5));
       button.on("pointerdown", () => { playSoundEffect("ui"); action(); });
-      button.on("pointerover", () => { draw(true); text.setColor("#345640"); });
-      button.on("pointerout", () => { draw(); text.setColor("#667166"); });
+      button.on("pointerover", () => { art.setTint(0xd4eee1); text.setColor("#16453b"); });
+      button.on("pointerout", () => { art.setTint(0xf5fbf8); text.setColor("#315b54"); });
     });
   }
 
@@ -516,21 +512,25 @@ export class Lobby extends Scene {
   }
 
   private addHeading(title: string) {
-    const panel = this.keep(this.add.graphics());
-    panel.lineStyle(1, 0xdeddd4, 1).lineBetween(72, 704, GAME_WINDOW_WIDTH - 72, 704);
-    this.keep(addGameText(this, 72, 656, title, {
-      color: "#25352d", fontSize: 28, fontStyle: "bold",
-    }).setOrigin(0, 0.5));
+    this.keep(this.add.nineslice(GAME_WINDOW_WIDTH / 2, 656, "ui-button-neutral", undefined, 640, 82, 18, 18, 18, 18)
+      .setTint(0xf7fbf8));
+    this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 656, title, {
+      color: "#24443b", fontSize: 28, fontStyle: "bold",
+    }).setOrigin(0.5), 580, 48));
   }
 
   private addBackButton(y = 1450, action: () => void = () => this.showMenu()) {
+    const art = this.keep(this.add.nineslice(GAME_WINDOW_WIDTH / 2, y, "ui-button-round", undefined, 210, 64, 18, 18, 18, 18)
+      .setTint(0xf5fbf8));
     const back = this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, y, "← 로비", {
-      color: "#596c5d", fontSize: 16,
+      color: "#315b54", fontSize: 16, fontStyle: "bold",
     }).setOrigin(0.5).setInteractive({ useHandCursor: true }));
     back.on("pointerdown", () => {
       playSoundEffect("ui");
       action();
     });
+    back.on("pointerover", () => art.setTint(0xd4eee1));
+    back.on("pointerout", () => art.setTint(0xf5fbf8));
   }
 
   private showStart() {
@@ -705,10 +705,8 @@ export class Lobby extends Scene {
     const x = GAME_WINDOW_WIDTH / 2;
     const width = 760;
     const height = 88;
-    this.keep(this.add.graphics()).fillStyle(0x07110f, 0.3)
-      .fillRoundedRect(x - width / 2, y - height / 2 + 4, width, height, 14);
-    this.keep(this.add.graphics()).fillStyle(0xffffff, 1).fillRoundedRect(x - width / 2, y - height / 2, width, height, 12)
-      .lineStyle(1, 0xd8d8cf, 0.74).strokeRoundedRect(x - width / 2, y - height / 2, width, height, 12);
+    const roomCard = this.keep(this.add.nineslice(x, y, "ui-button-neutral", undefined, width, height, 18, 18, 18, 18)
+      .setTint(0xf8fbfa));
     this.keep(fitGameText(addGameText(this, x - width / 2 + 24, y - 15, `${listing.hasPassword ? "비밀번호 · " : ""}${listing.title}`, {
       color: "#25352d", fontSize: 19, fontStyle: "bold", wordWrap: { width: 500 },
     }).setOrigin(0, 0.5), 500, 48));
@@ -718,9 +716,11 @@ export class Lobby extends Scene {
     this.keep(addGameText(this, x + width / 2 - 24, y + 17, "참가하기 →", {
       color: "#345640", fontSize: 14, fontStyle: "bold",
     }).setOrigin(1, 0.5));
-    this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
+    const hitTarget = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true })
       .on("pointerdown", () => { void this.joinOnlineRoom(listing); }));
+    hitTarget.on("pointerover", () => roomCard.setScale(1.015));
+    hitTarget.on("pointerout", () => roomCard.setScale(1));
   }
 
   private showRoomCreateForm() {
@@ -1011,8 +1011,8 @@ export class Lobby extends Scene {
     const primary = /시작|확인하고 새 게임|방 만들기/.test(title);
     const face = this.keep(this.add.nineslice(
       GAME_WINDOW_WIDTH / 2, y, primary ? "ui-button-green" : "ui-button-neutral", undefined,
-      570, 106, 20, 20, 12, 12,
-    ).setTint(primary ? 0x345640 : 0xf8f7f2));
+      570, 106, 22, 22, 18, 18,
+    ).setTint(0xffffff));
     this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 570, 106, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true })).on("pointerdown", () => {
         playSoundEffect("ui");
@@ -1020,10 +1020,10 @@ export class Lobby extends Scene {
       }).on("pointerover", () => face.setAlpha(0.82))
       .on("pointerout", () => face.setAlpha(1));
     this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 18, title, {
-      color: primary ? "#f8f7f2" : "#25352d", fontSize: 23, fontStyle: "bold",
+      color: primary ? "#ffffff" : "#24443b", fontSize: 23, fontStyle: "bold",
     }).setOrigin(0.5), 510, 36));
     this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y + 27, sub, {
-      color: primary ? "#dce6dd" : "#73786f", fontSize: 14,
+      color: primary ? "#effff7" : "#61736c", fontSize: 14,
     }).setOrigin(0.5), 520, 32));
   }
 
@@ -1115,16 +1115,11 @@ export class Lobby extends Scene {
       const x = GAME_WINDOW_WIDTH / 2;
       const y = 800 + index * 205;
       const selected = index === this.selectedMap;
-      this.keep(this.add.graphics()).fillStyle(0x25352d, 0.06)
-        .fillRoundedRect(x - 295, y - 74, 590, 165, 14);
-      const cardArt = this.keep(this.add.graphics());
-      cardArt.fillStyle(0xffffff, 1).fillRoundedRect(x - 295, y - 82, 590, 165, 14);
-      cardArt.lineStyle(selected ? 2 : 1, selected ? 0x345640 : 0xd8d8cf, 0.95)
-        .strokeRoundedRect(x - 295, y - 82, 590, 165, 14);
-      cardArt.fillStyle(selected ? 0x345640 : map.obstacleHighlight, 1)
-        .fillRoundedRect(x - 295, y - 82, 5, 165, 2);
-      cardArt.fillStyle(map.backgroundColor, 1).fillRoundedRect(x + 100, y - 56, 170, 112, 9);
-      cardArt.lineStyle(1, 0xdfe3d1, 0.25).strokeRoundedRect(x + 100, y - 56, 170, 112, 9);
+      const cardArt = this.keep(this.add.nineslice(x, y, "ui-button-neutral", undefined, 590, 165, 20, 20, 18, 18)
+        .setTint(selected ? 0xf4fff8 : 0xffffff));
+      const previewTexture = map.obstacleMaterial === "moss" ? "map-bg-grass"
+        : map.obstacleMaterial === "stone" ? "map-bg-stone" : "map-bg-sandstone";
+      this.keep(this.add.tileSprite(x + 185, y, 170, 112, previewTexture).setTileScale(1.5));
       const card = this.keep(this.add.rectangle(x, y, 590, 165, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       this.keep(addGameText(this, x - 215, y - 39, map.name, {
@@ -1135,7 +1130,6 @@ export class Lobby extends Scene {
         color: selected ? "#345640" : "#73786f", fontSize: 16,
       }));
       const preview = this.keep(this.add.graphics());
-      preview.fillStyle(map.obstacleColor, 1);
       const previewObstacles = map.obstacles.slice(0, 3);
       previewObstacles.forEach((obstacle) => {
         const scale = 0.48;
@@ -1143,25 +1137,23 @@ export class Lobby extends Scene {
         const obstacleHeight = Math.max(8, obstacle.height * scale);
         const obstacleX = x + 185 + (obstacle.x - 300) * 0.32;
         const obstacleY = y + (obstacle.y - 600) * 0.09;
-        preview.fillStyle(0x111a16, 0.48).fillRoundedRect(
-          obstacleX - obstacleWidth / 2 + 1, obstacleY - obstacleHeight / 2 + 3,
-          obstacleWidth, obstacleHeight, 3,
-        );
-        preview.fillStyle(map.obstacleColor, 1).fillRoundedRect(
-          obstacleX - obstacleWidth / 2, obstacleY - obstacleHeight / 2,
-          obstacleWidth, obstacleHeight, 3,
-        );
-        preview.lineStyle(1, map.obstacleHighlight, 0.8)
-          .lineBetween(obstacleX - obstacleWidth / 2 + 2, obstacleY - obstacleHeight / 2 + 1,
-            obstacleX + obstacleWidth / 2 - 2, obstacleY - obstacleHeight / 2 + 1);
+        const horizontal = obstacle.width >= obstacle.height;
+        const block = this.keep(this.add.image(obstacleX, obstacleY, "map-block")
+          .setDisplaySize(horizontal ? obstacleHeight : obstacleWidth,
+            horizontal ? obstacleWidth : obstacleHeight)
+          .setRotation(horizontal ? Math.PI / 2 : 0)
+          .setTint(map.obstacleMaterial === "moss" ? 0xbaffd7 : map.obstacleMaterial === "stone" ? 0xb7e5ff : 0xffe187));
+        block.setAlpha(0.96);
       });
       map.holes.slice(0, 4).forEach((hole) => {
         const holeX = x + 185 + (hole.x - 300) * 0.32;
         const holeY = y + (hole.y - 600) * 0.09;
-        preview.fillStyle(0x142019, 0.9).fillCircle(holeX, holeY + 2, 8);
-        preview.lineStyle(2, 0xc4bc8c, 0.85).strokeCircle(holeX, holeY, 8);
-        preview.fillStyle(0x080d0b, 1).fillCircle(holeX, holeY, 5);
+        this.keep(this.add.image(holeX, holeY, "map-hole").setDisplaySize(20, 20));
       });
+      preview.lineStyle(2, selected ? 0x159d68 : 0xffffff, 0.9)
+        .strokeRoundedRect(x + 100, y - 56, 170, 112, 7);
+      card.on("pointerover", () => cardArt.setTint(selected ? 0xe5fff0 : 0xf0f7f4));
+      card.on("pointerout", () => cardArt.setTint(selected ? 0xf4fff8 : 0xffffff));
       card.on("pointerdown", () => {
         playSoundEffect("ui");
         this.selectedMap = index;
@@ -1170,11 +1162,8 @@ export class Lobby extends Scene {
       });
     });
     const optionY = 1390;
-    this.keep(this.add.graphics()).fillStyle(0x25352d, 0.06)
-      .fillRoundedRect(205, optionY - 42, 590, 90, 12);
-    this.keep(this.add.graphics()).fillStyle(0xffffff, 1)
-      .fillRoundedRect(205, optionY - 50, 590, 90, 12)
-      .lineStyle(1, 0xd8d8cf, 0.8).strokeRoundedRect(205, optionY - 50, 590, 90, 12);
+    this.keep(this.add.nineslice(GAME_WINDOW_WIDTH / 2, optionY - 5, "ui-button-neutral", undefined, 590, 90, 20, 20, 18, 18)
+      .setTint(0xf8fbfa));
     const obstacleToggle = this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, optionY - 5, 590, 90, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true }));
     this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, optionY - 21, `방해물 ${this.obstaclesEnabled ? "켜짐 ●" : "꺼짐 ○"}`, {
