@@ -21,16 +21,16 @@ export class Auth extends Scene {
   }
 
   async create() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x151a17).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0x1b211c).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf4f2eb).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0xf8f7f2).setOrigin(0);
     const decor = this.add.graphics();
-    decor.lineStyle(1, 0xddd6c3, 0.16).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
+    decor.lineStyle(1, 0xdeddd4, 1).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
     const mark = this.add.graphics();
-    mark.lineStyle(5, 0xc6b77d, 0.92).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
-    mark.lineStyle(3, 0xded9c8, 0.78).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
-    mark.fillStyle(0xc6b77d, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
+    mark.lineStyle(5, 0x345640, 0.92).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
+    mark.lineStyle(3, 0x879588, 0.8).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
+    mark.fillStyle(0x345640, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
     addGameText(this, GAME_WINDOW_WIDTH / 2, 440, "사자 구슬 게임", {
-      color: "#eee9dc", fontSize: 42, fontStyle: "bold",
+      color: "#25352d", fontSize: 42, fontStyle: "bold",
     }).setOrigin(0.5);
     if (!this.forceLogin) {
       try {
@@ -56,26 +56,26 @@ export class Auth extends Scene {
     const panel = document.createElement("div");
     panel.style.cssText = [
       "box-sizing:border-box", "width:min(520px,90vw)", "padding:34px 38px 30px",
-      "border:1px solid #46534a", "border-radius:12px", "background:#1b211c",
-      "box-shadow:0 12px 32px rgba(0,0,0,.28)", "color:#eee9dc",
+      "border:1px solid #deddd4", "border-radius:10px", "background:#ffffff",
+      "box-shadow:0 8px 24px rgba(35,45,38,.08)", "color:#25352d",
       "font-family:system-ui,'Malgun Gothic',sans-serif", "text-align:center",
     ].join(";");
     panel.innerHTML = `
       <div style="font-size:24px;font-weight:600;margin-bottom:8px">로그인</div>
-      <div style="font-size:14px;color:#b3c0ae;margin-bottom:22px">기록을 계정에 저장</div>
+      <div style="font-size:14px;color:#73786f;margin-bottom:22px">기록을 계정에 저장</div>
       <form id="email-form" style="margin:0">
         <input id="email" type="email" autocomplete="email" placeholder="이메일 주소" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #46534a;border-radius:8px;background:#151a17;font-size:16px;color:#eee9dc;outline-color:#c6b77d">
+          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #d8d8cf;border-radius:7px;background:#f8f7f2;font-size:16px;color:#25352d;outline-color:#345640">
         <input id="password" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)" minlength="6" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #46534a;border-radius:8px;background:#151a17;font-size:16px;color:#eee9dc;outline-color:#c6b77d">
-        <button id="email-login" type="submit" style="width:100%;height:50px;border:0;border-radius:8px;background:#c6b77d;color:#25241e;font-weight:600;font-size:16px;cursor:pointer">이메일 로그인</button>
-        <button id="email-signup" type="button" style="width:100%;height:46px;margin-top:8px;border:1px solid #46534a;border-radius:8px;background:#262d27;color:#eee9dc;font-weight:600;font-size:15px;cursor:pointer">회원가입</button>
+          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #d8d8cf;border-radius:7px;background:#f8f7f2;font-size:16px;color:#25352d;outline-color:#345640">
+        <button id="email-login" type="submit" style="width:100%;height:50px;border:0;border-radius:7px;background:#345640;color:#ffffff;font-weight:600;font-size:16px;cursor:pointer">이메일 로그인</button>
+        <button id="email-signup" type="button" style="width:100%;height:46px;margin-top:8px;border:1px solid #d8d8cf;border-radius:7px;background:#f8f7f2;color:#39483d;font-weight:600;font-size:15px;cursor:pointer">회원가입</button>
       </form>
-      <div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#9aab9a;font-size:12px"><span style="height:1px;background:#52665b;flex:1"></span>또는<span style="height:1px;background:#52665b;flex:1"></span></div>
-      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #46534a;border-radius:8px;background:#262d27;color:#eee9dc;font-weight:600;font-size:15px;cursor:pointer">Google 로그인</button>
-      <button id="guest-play" type="button" style="width:100%;height:48px;margin-top:18px;border:1px solid #46534a;border-radius:8px;background:#202621;color:#eee9dc;font-weight:600;font-size:15px;cursor:pointer">게스트 플레이</button>
-      <div id="auth-message" role="status" style="min-height:22px;margin-top:13px;color:#e2a28b;font-size:13px;line-height:1.5"></div>
-      <div style="margin-top:7px;color:#a5b1a4;font-size:11px">게스트 기록은 계정에 저장되지 않아요</div>
+      <div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#8d948b;font-size:12px"><span style="height:1px;background:#deddd4;flex:1"></span>또는<span style="height:1px;background:#deddd4;flex:1"></span></div>
+      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #d8d8cf;border-radius:7px;background:#ffffff;color:#39483d;font-weight:600;font-size:15px;cursor:pointer">Google 로그인</button>
+      <button id="guest-play" type="button" style="width:100%;height:48px;margin-top:18px;border:0;border-radius:7px;background:#e9ece5;color:#39483d;font-weight:600;font-size:15px;cursor:pointer">게스트 플레이</button>
+      <div id="auth-message" role="status" style="min-height:22px;margin-top:13px;color:#a45f4e;font-size:13px;line-height:1.5"></div>
+      <div style="margin-top:7px;color:#73786f;font-size:11px">게스트 기록은 계정에 저장되지 않아요</div>
     `;
     this.add.dom(GAME_WINDOW_WIDTH / 2, 1005, panel).setOrigin(0.5).setDepth(10);
 
