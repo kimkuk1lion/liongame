@@ -5,14 +5,14 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: #e8f5fa;
+  background-color: #151a17;
 }
 
 #game-container {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background-color: #e8f5fa;
+  background-color: #151a17;
 }
 
 #game-container canvas {

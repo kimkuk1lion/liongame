@@ -3,6 +3,7 @@ import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
 import { playSoundEffect } from "../audio";
 import { setGuestMode, isGuestMode, supabase } from "../supabaseClient";
 import { loadAccountMarbleAppearance } from "../appearanceSync";
+import { addGameText } from "../uiText";
 
 type AuthLaunchData = { forceLogin?: boolean };
 
@@ -20,31 +21,16 @@ export class Auth extends Scene {
   }
 
   async create() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x101817).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0x192522).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x151a17).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0x1b211c).setOrigin(0);
     const decor = this.add.graphics();
-    decor.fillStyle(0xc4d7a3, 0.03);
-    decor.fillPoints([
-      new Phaser.Geom.Point(190, 0), new Phaser.Geom.Point(370, 0),
-      new Phaser.Geom.Point(610, 710), new Phaser.Geom.Point(490, 710),
-    ], true);
-    decor.lineStyle(1, 0x9bb0a0, 0.12);
-    for (let index = 0; index < 5; index += 1) decor.strokeCircle(540, 320, 180 + index * 42);
+    decor.lineStyle(1, 0xddd6c3, 0.16).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
     const mark = this.add.graphics();
-    mark.fillStyle(0x080e0c, 0.5).fillEllipse(GAME_WINDOW_WIDTH / 2, 424, 198, 28);
-    mark.fillStyle(0x35443b, 1).fillPoints([
-      new Phaser.Geom.Point(GAME_WINDOW_WIDTH / 2 - 68, 398), new Phaser.Geom.Point(GAME_WINDOW_WIDTH / 2 + 68, 398),
-      new Phaser.Geom.Point(GAME_WINDOW_WIDTH / 2 + 50, 416), new Phaser.Geom.Point(GAME_WINDOW_WIDTH / 2 - 50, 416),
-    ], true);
-    mark.fillStyle(0x526052, 1).fillEllipse(GAME_WINDOW_WIDTH / 2, 398, 138, 28);
-    mark.lineStyle(2, 0xd4df72, 0.78).strokeEllipse(GAME_WINDOW_WIDTH / 2, 398, 138, 28);
-    mark.fillStyle(0xe1e6c0, 0.045).fillCircle(GAME_WINDOW_WIDTH / 2, 320, 110);
-    mark.lineStyle(2, 0xd4df72, 0.78).strokeCircle(GAME_WINDOW_WIDTH / 2, 320, 86);
-    mark.fillStyle(0x2d4135, 1).fillCircle(GAME_WINDOW_WIDTH / 2, 320, 70);
-    mark.fillStyle(0xd4df72, 1).fillCircle(GAME_WINDOW_WIDTH / 2, 320, 58);
-    mark.fillStyle(0xffffff, 0.72).fillEllipse(GAME_WINDOW_WIDTH / 2 - 16, 295, 25, 8);
-    this.add.text(GAME_WINDOW_WIDTH / 2, 440, "사자 구슬 게임", {
-      color: "#f0f0e5", fontSize: 42, fontStyle: "bold", letterSpacing: 2,
+    mark.lineStyle(5, 0xc6b77d, 0.92).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
+    mark.lineStyle(3, 0xded9c8, 0.78).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
+    mark.fillStyle(0xc6b77d, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
+    addGameText(this, GAME_WINDOW_WIDTH / 2, 440, "사자 구슬 게임", {
+      color: "#eee9dc", fontSize: 42, fontStyle: "bold",
     }).setOrigin(0.5);
     if (!this.forceLogin) {
       try {
@@ -70,24 +56,24 @@ export class Auth extends Scene {
     const panel = document.createElement("div");
     panel.style.cssText = [
       "box-sizing:border-box", "width:min(520px,90vw)", "padding:34px 38px 30px",
-      "border:1px solid #687a70", "border-radius:14px", "background:#192522",
-      "box-shadow:0 24px 72px rgba(0,0,0,.46)", "color:#f0f0e5",
-      "font-family:system-ui,'Segoe UI',sans-serif", "text-align:center",
+      "border:1px solid #46534a", "border-radius:12px", "background:#1b211c",
+      "box-shadow:0 12px 32px rgba(0,0,0,.28)", "color:#eee9dc",
+      "font-family:system-ui,'Malgun Gothic',sans-serif", "text-align:center",
     ].join(";");
     panel.innerHTML = `
-      <div style="font-size:24px;font-weight:800;margin-bottom:8px">로그인</div>
+      <div style="font-size:24px;font-weight:600;margin-bottom:8px">로그인</div>
       <div style="font-size:14px;color:#b3c0ae;margin-bottom:22px">기록을 계정에 저장</div>
       <form id="email-form" style="margin:0">
         <input id="email" type="email" autocomplete="email" placeholder="이메일 주소" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #51645a;border-radius:8px;background:#121a18;font-size:16px;color:#f0f0e5;outline-color:#d4df72">
+          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #46534a;border-radius:8px;background:#151a17;font-size:16px;color:#eee9dc;outline-color:#c6b77d">
         <input id="password" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)" minlength="6" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #51645a;border-radius:8px;background:#121a18;font-size:16px;color:#f0f0e5;outline-color:#d4df72">
-        <button id="email-login" type="submit" style="width:100%;height:50px;border:0;border-radius:8px;background:#d4df72;color:#1a241e;font-weight:750;font-size:16px;cursor:pointer">이메일 로그인</button>
-        <button id="email-signup" type="button" style="width:100%;height:46px;margin-top:8px;border:1px solid #51645a;border-radius:8px;background:#253530;color:#e7e7d6;font-weight:700;font-size:15px;cursor:pointer">회원가입</button>
+          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #46534a;border-radius:8px;background:#151a17;font-size:16px;color:#eee9dc;outline-color:#c6b77d">
+        <button id="email-login" type="submit" style="width:100%;height:50px;border:0;border-radius:8px;background:#c6b77d;color:#25241e;font-weight:600;font-size:16px;cursor:pointer">이메일 로그인</button>
+        <button id="email-signup" type="button" style="width:100%;height:46px;margin-top:8px;border:1px solid #46534a;border-radius:8px;background:#262d27;color:#eee9dc;font-weight:600;font-size:15px;cursor:pointer">회원가입</button>
       </form>
       <div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#9aab9a;font-size:12px"><span style="height:1px;background:#52665b;flex:1"></span>또는<span style="height:1px;background:#52665b;flex:1"></span></div>
-      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #51645a;border-radius:8px;background:#253530;color:#e7e7d6;font-weight:750;font-size:15px;cursor:pointer">Google 로그인</button>
-      <button id="guest-play" type="button" style="width:100%;height:48px;margin-top:18px;border:1px solid #51645a;border-radius:8px;background:#202d28;color:#e7e7d6;font-weight:700;font-size:15px;cursor:pointer">게스트 플레이</button>
+      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #46534a;border-radius:8px;background:#262d27;color:#eee9dc;font-weight:600;font-size:15px;cursor:pointer">Google 로그인</button>
+      <button id="guest-play" type="button" style="width:100%;height:48px;margin-top:18px;border:1px solid #46534a;border-radius:8px;background:#202621;color:#eee9dc;font-weight:600;font-size:15px;cursor:pointer">게스트 플레이</button>
       <div id="auth-message" role="status" style="min-height:22px;margin-top:13px;color:#e2a28b;font-size:13px;line-height:1.5"></div>
       <div style="margin-top:7px;color:#a5b1a4;font-size:11px">게스트 기록은 계정에 저장되지 않아요</div>
     `;

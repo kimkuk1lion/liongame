@@ -15,6 +15,7 @@ import { loadMarbleAppearance, loadObstaclesEnabled, loadSoundSettings, saveSoun
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { recordAccountGame } from "../records";
+import { addGameText } from "../uiText";
 
 type GameLaunchData = {
   initialMapIndex?: number;
@@ -113,12 +114,10 @@ export class Game extends Scene {
     startBackgroundMusic();
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x101817).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, 0x192522).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x151a17).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, 0x1b211c).setOrigin(0);
     const ambient = this.add.graphics();
-    ambient.lineStyle(1, 0x8ca18d, 0.09);
-    for (let index = 0; index < 5; index += 1) ambient.strokeCircle(1040, 260, 150 + index * 55);
-    ambient.lineStyle(2, 0xc8d66c, 0.6).lineBetween(0, GAME_TOP_MARGIN - 8, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8);
+    ambient.lineStyle(1, 0xc6b77d, 0.42).lineBetween(64, GAME_TOP_MARGIN - 8, GAME_WINDOW_WIDTH - 64, GAME_TOP_MARGIN - 8);
     this.add.rectangle(boardX - 20, boardY - 4, GAME_WIDTH + 40, GAME_HEIGHT + 40, 0x080e0c, 0.75)
       .setOrigin(0).setStrokeStyle(2, 0x080e0c, 0.95);
     this.add.rectangle(boardX - 15, boardY - 13, GAME_WIDTH + 30, GAME_HEIGHT + 34, 0x1a2420)
@@ -129,11 +128,11 @@ export class Game extends Scene {
     this.createHoleTexture();
     const board = this.add.container(boardX, boardY);
     const background = this.add
-      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0xffffdd)
+      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x596d59)
       .setOrigin(0)
       .setDepth(-100);
     const terrain = this.add.graphics().setDepth(-50);
-    const descriptionText = this.add.text(16, 14, "", {
+    const descriptionText = addGameText(this, 16, 14, "", {
       color: "#f0f0e5",
       fontSize: 17,
       fontStyle: "bold",
@@ -148,10 +147,10 @@ export class Game extends Scene {
     };
     const sideX = GAME_WINDOW_WIDTH - 90;
     addPanel(sideX, 390, 174, 220);
-    this.add.text(sideX, 310, "샷", {
+    addGameText(this, sideX, 310, "샷", {
       color: "#cfdbd0", fontSize: 16, fontStyle: "bold",
     }).setOrigin(0.5);
-    this.add.text(sideX - 66, 350, "당겨서 놓기\n반대 방향 발사\n\n파랑 · 당김\n초록 · 발사", {
+    addGameText(this, sideX - 66, 350, "당겨서 놓기\n반대 방향 발사\n\n파랑 · 당김\n초록 · 발사", {
       color: "#aab9af", fontSize: 13, lineSpacing: 7, wordWrap: { width: 140 },
     });
     const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
@@ -172,38 +171,25 @@ export class Game extends Scene {
         : this.computerPlayerIds.length === 0
         ? `플레이어 ${i + 1}`
         : i === 0 ? "나" : `컴퓨터 ${aiNumber}`;
-      scorecardNames.push(this.add.text(left + 23, scorecardY - 14, playerName, {
+      scorecardNames.push(addGameText(this, left + 23, scorecardY - 14, playerName, {
         color: "#d7dfcf", fontSize: 14, fontStyle: "bold",
       }).setOrigin(0, 0.5).setDepth(6));
-      scorecardScores.push(this.add.text(left + 23, scorecardY + 14, "0점", {
+      scorecardScores.push(addGameText(this, left + 23, scorecardY + 14, "0점", {
         color: "#f0efdf", fontSize: 22, fontStyle: "bold",
       }).setOrigin(0, 0.5).setDepth(6));
-      scorecardStatuses.push(this.add.text(left + scorecardWidth - 13, scorecardY - 14, "대기", {
+      scorecardStatuses.push(addGameText(this, left + scorecardWidth - 13, scorecardY - 14, "대기", {
         color: "#a8b7a9", fontSize: 12, fontStyle: "bold",
       }).setOrigin(1, 0.5).setDepth(6));
     }
     const turnMarker = this.add.graphics().setDepth(3);
     const targetHoleMarker = this.add.graphics().setDepth(2);
-    const targetHolePulse = this.add.circle(0, 0, 48)
-      .setStrokeStyle(5, 0xd8e978, 0.98)
-      .setDepth(2.5)
-      .setVisible(false);
-    this.tweens.add({
-      targets: targetHolePulse,
-      scale: { from: 0.8, to: 1.22 },
-      alpha: { from: 1, to: 0.12 },
-      duration: 1000,
-      yoyo: true,
-      repeat: -1,
-      ease: "Sine.easeInOut",
-    });
     const pullLine = this.add
-      .line(0, 0, 0, 0, 0, 0, 0x2774d8, 0.85)
+      .line(0, 0, 0, 0, 0, 0, 0x7897b2, 0.82)
       .setVisible(false)
       .setDepth(4);
     pullLine.setLineWidth(8, 2);
     const launchLine = this.add
-      .line(0, 0, 0, 0, 0, 0, 0x18a558, 0.9)
+      .line(0, 0, 0, 0, 0, 0, 0x84a281, 0.9)
       .setVisible(false)
       .setDepth(4);
     launchLine.setLineWidth(8, 2);
@@ -211,9 +197,9 @@ export class Game extends Scene {
     const timingMeter = this.add.container(GAME_WINDOW_WIDTH / 2, GAME_TOP_MARGIN - 42);
     const timingBack = this.add.rectangle(0, 0, 314, 54, 0x192522).setStrokeStyle(1, 0x73847a);
     const timingTrack = this.add.rectangle(0, 0, 280, 14, 0x45544b);
-    const timingSweetSpot = this.add.rectangle(0, 0, 32, 24, 0xd4df72, 1);
-    const timingNeedle = this.add.circle(-140, 0, 10, 0xd8e978).setStrokeStyle(2, 0xf0efdf);
-    const timingCaption = this.add.text(0, -30, "타이밍", {
+    const timingSweetSpot = this.add.rectangle(0, 0, 32, 24, 0xc6b77d, 1);
+    const timingNeedle = this.add.circle(-140, 0, 10, 0xc6b77d).setStrokeStyle(2, 0xf0efdf);
+    const timingCaption = addGameText(this, 0, -30, "타이밍", {
       color: "#e4e8d6",
       fontSize: 15,
       fontStyle: "bold",
@@ -229,14 +215,14 @@ export class Game extends Scene {
       ),
       this.add.graphics().fillStyle(0x192522, 1)
         .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 24)
-        .lineStyle(2, 0xc8d66c, 1)
+        .lineStyle(2, 0xc6b77d, 1)
         .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 24),
-      this.add.text(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 190, "한 판 끝!", {
+      addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 190, "한 판 끝!", {
         color: "#eff0de", fontSize: 42, fontStyle: "bold",
       }).setOrigin(0.5),
     ]);
     const disconnectOverlay = this.add.container(0, 0).setDepth(300).setVisible(false);
-    const disconnectMessage = this.add.text(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, "", {
+    const disconnectMessage = addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, "", {
       color: "#eff0de", fontSize: 22, fontStyle: "bold", align: "center", lineSpacing: 12,
       wordWrap: { width: 540 },
     }).setOrigin(0.5);
@@ -247,11 +233,11 @@ export class Game extends Scene {
       ),
       this.add.graphics().fillStyle(0x192522, 1)
         .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 294, GAME_WINDOW_HEIGHT / 2 - 120, 588, 216, 22)
-        .lineStyle(2, 0xc8d66c, 0.9)
+        .lineStyle(2, 0xc6b77d, 0.9)
         .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 294, GAME_WINDOW_HEIGHT / 2 - 120, 588, 216, 22),
       disconnectMessage,
     ]);
-    const gameOverSummary = this.add.text(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 120, "마지막 구슬만 남았습니다.", {
+    const gameOverSummary = addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 120, "마지막 구슬만 남았습니다.", {
       color: "#c0cbb8", fontSize: 19, align: "center", lineSpacing: 8, wordWrap: { width: 560 },
     }).setOrigin(0.5);
     gameOverOverlay.add(gameOverSummary);
@@ -263,10 +249,10 @@ export class Game extends Scene {
       const x = GAME_WINDOW_WIDTH / 2 + (i - (this.initialPlayerCount - 1) / 2) * 145;
       const y = gameOverCenterY - 48;
       const image = this.add.image(x, y, marbleTextureKey(i, this.marbleAppearances[i], false)).setDisplaySize(44, 44);
-      const number = this.add.text(x, y - 1, `${i + 1}`, {
+      const number = addGameText(this, x, y - 1, `${i + 1}`, {
         color: "#ffffff", fontSize: 17, fontStyle: "bold", stroke: "#17313b", strokeThickness: 4,
       }).setOrigin(0.5);
-      const score = this.add.text(x, gameOverCenterY - 8, "0점", {
+      const score = addGameText(this, x, gameOverCenterY - 8, "0점", {
         color: "#eff0de", fontSize: 20, fontStyle: "bold",
       }).setOrigin(0.5);
       gameOverMarbleImages.push(image);
@@ -280,7 +266,7 @@ export class Game extends Scene {
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
     let renderedMapIndex = -1;
 
-    board.add([background, terrain, pullLine, launchLine, aimFan, descriptionText, targetHoleMarker, targetHolePulse, turnMarker]);
+    board.add([background, terrain, pullLine, launchLine, aimFan, descriptionText, targetHoleMarker, turnMarker]);
 
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
@@ -396,10 +382,10 @@ export class Game extends Scene {
           card.clear();
           card.fillStyle(0x07110f, 0.34).fillRoundedRect(left + 2, top + 4, scorecardWidth, scorecardHeight, 14);
           card.fillStyle(active ? 0x344238 : 0x192522, 1).fillRoundedRect(left, top, scorecardWidth, scorecardHeight, 11);
-          card.lineStyle(active ? 2 : 1, active ? 0xd4df72 : 0x586a60, 0.95)
+          card.lineStyle(active ? 2 : 1, active ? 0xc6b77d : 0x586a60, 0.95)
             .strokeRoundedRect(left, top, scorecardWidth, scorecardHeight, 11);
           if (active) {
-            card.fillStyle(0xd4df72, 1).fillRoundedRect(left + 9, top + 15, 4, 48, 2);
+            card.fillStyle(0xc6b77d, 1).fillRoundedRect(left + 9, top + 15, 4, 48, 2);
           }
           scorecardNames[i].setColor(active ? "#f1f0e4" : "#c2cec4").setAlpha(marble.alive ? 1 : 0.55);
           scorecardScores[i].setColor(active ? "#dce886" : "#f0efdf").setText(`${marble.score}점`).setAlpha(marble.alive ? 1 : 0.55);
@@ -419,7 +405,6 @@ export class Game extends Scene {
         gameOverOverlay.setVisible(args.state === "game_over");
         holeImages.forEach((hole) => hole.setAlpha(0.42));
         targetHoleMarker.clear();
-        targetHolePulse.setVisible(false);
         turnMarker.clear();
         args.marbles.forEach((marble, i) => {
           const myTurn = i === args.turn;
@@ -427,13 +412,10 @@ export class Game extends Scene {
             const targetHole = !marble.lion ? holeImages[marble.hole] : undefined;
             if (targetHole) {
               targetHole.setAlpha(1);
-              targetHolePulse.setPosition(targetHole.x, targetHole.y).setVisible(true);
-              targetHoleMarker.lineStyle(12, 0xd8e978, 1);
-              targetHoleMarker.strokeCircle(targetHole.x, targetHole.y, 36);
-              targetHoleMarker.lineStyle(4, 0xffffff, 1);
+              targetHoleMarker.lineStyle(4, 0xc6b77d, 0.96);
               targetHoleMarker.strokeCircle(targetHole.x, targetHole.y, 45);
-              // Four short ticks make the next destination stand out even on bright maps.
-              targetHoleMarker.lineStyle(7, 0xd8e978, 1);
+              // Four short ticks mark the next destination on every map.
+              targetHoleMarker.lineStyle(4, 0xc6b77d, 0.96);
               for (let tick = 0; tick < 4; tick += 1) {
                 const angle = tick * Math.PI / 2;
                 const inner = 50;
@@ -447,12 +429,10 @@ export class Game extends Scene {
               }
             }
             // A bright double ring marks the marble that can be dragged now.
-            turnMarker.fillStyle(0xd8e978, 0.24);
+            turnMarker.fillStyle(0xc6b77d, 0.12);
             turnMarker.fillCircle(marble.x, marble.y, 28);
-            turnMarker.lineStyle(5, 0xd8e978, 1);
+            turnMarker.lineStyle(4, 0xc6b77d, 0.95);
             turnMarker.strokeCircle(marble.x, marble.y, 29);
-            turnMarker.lineStyle(2, 0xffffff, 0.95);
-            turnMarker.strokeCircle(marble.x, marble.y, 35);
           }
 
           const image = marbleImages[i];
@@ -589,10 +569,10 @@ export class Game extends Scene {
       buttonArt.lineStyle(1, 0xdce7a1, 0.72).strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 52, 530, 104, 18);
       const button = this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 530, 104, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });
-      const titleText = this.add.text(GAME_WINDOW_WIDTH / 2, y - 15, title, {
+      const titleText = addGameText(this, GAME_WINDOW_WIDTH / 2, y - 15, title, {
         color: "#f2efdf", fontSize: 24, fontStyle: "bold",
       }).setOrigin(0.5);
-      const subtitleText = this.add.text(GAME_WINDOW_WIDTH / 2, y + 23, subtitle, {
+      const subtitleText = addGameText(this, GAME_WINDOW_WIDTH / 2, y + 23, subtitle, {
         color: "#d4dfce", fontSize: 15,
       }).setOrigin(0.5);
       gameOverOverlay.add([buttonArt, button, titleText, subtitleText]);
@@ -611,7 +591,7 @@ export class Game extends Scene {
       () => restartWithScoreChoice(false),
     );
     addPanel(sideX, 800, 174, 395);
-    this.add.text(sideX - 80, 610, "소리", {
+    addGameText(this, sideX - 80, 610, "소리", {
       color: "#d8dfcc", fontSize: 17, fontStyle: "bold",
     });
 
@@ -654,13 +634,13 @@ export class Game extends Scene {
       const centerX = sideX;
       const width = 145;
       const left = centerX - width / 2;
-      const valueLabel = this.add.text(centerX, y - 18, "", {
+      const valueLabel = addGameText(this, centerX, y - 18, "", {
         color: "#bec8b8",
         fontSize: 13,
       }).setOrigin(0.5);
       const track = this.add.rectangle(centerX, y + 12, width, 8, 0x56665b);
-      const fill = this.add.rectangle(left, y + 12, 0, 8, 0xc8d66c).setOrigin(0, 0.5);
-      const knob = this.add.circle(left, y + 12, 9, 0xd8e978).setStrokeStyle(2, 0xf0efdf);
+      const fill = this.add.rectangle(left, y + 12, 0, 8, 0xc6b77d).setOrigin(0, 0.5);
+      const knob = this.add.circle(left, y + 12, 9, 0xc6b77d).setStrokeStyle(2, 0xf0efdf);
       const hitArea = this.add.rectangle(centerX, y + 12, width, 36, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });
       const update = () => {
@@ -752,11 +732,11 @@ export class Game extends Scene {
       timingNeedle.setX((forcedSpread === undefined ? position : error) * 132);
       const accurate = error < accurateTimingThreshold;
       timingNeedle.setFillStyle(
-          accurate ? 0xd8e978 : error < moderateTimingThreshold ? 0xe1c16d : 0xd97b6a,
+          accurate ? 0xc6b77d : error < moderateTimingThreshold ? 0xe1c16d : 0xd97b6a,
       );
       timingCaption
         .setText(accurate ? "좋은 타이밍" : error < moderateTimingThreshold ? "조금 늦음" : "방향 편차 큼")
-        .setColor(accurate ? "#d8e978" : error < moderateTimingThreshold ? "#e1c16d" : "#e69a87");
+        .setColor(accurate ? "#c6b77d" : error < moderateTimingThreshold ? "#e1c16d" : "#e69a87");
       return {
         error,
         spread: forcedSpread ?? (2 * Math.PI) / 180 + error * maxSpreadRadians,
