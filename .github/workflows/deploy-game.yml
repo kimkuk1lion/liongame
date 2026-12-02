@@ -3,9 +3,6 @@ name: Deploy game to GitHub Pages
 on:
   push:
     branches: [main]
-    paths:
-      - "liongame-main/**"
-      - ".github/workflows/deploy-game.yml"
   workflow_dispatch:
 
 permissions:
