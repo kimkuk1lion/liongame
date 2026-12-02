@@ -9,10 +9,12 @@ export function addGameText(
   content: string | string[],
   style: Phaser.Types.GameObjects.Text.TextStyle = {},
 ) {
+  const { fontSize, ...otherStyle } = style;
   return scene.add.text(x, y, content, {
     fontFamily: GAME_FONT_FAMILY,
     padding: { top: 7, right: 2, bottom: 8, left: 2 },
-    ...style,
+    ...otherStyle,
+    ...(fontSize === undefined ? {} : { fontSize: typeof fontSize === "number" ? Math.round(fontSize * 1.7) : fontSize }),
   });
 }
 

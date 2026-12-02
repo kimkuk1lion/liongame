@@ -271,8 +271,7 @@ export class Game extends Scene {
             marbleImages.push(this.add.image(0, 0, marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
               .setDisplaySize(34, 34).setDepth(1));
             marbleLabelTexts.push(
-              this.add
-                .text(0, 0, "", {
+              addGameText(this, 0, 0, "", {
                   color: "#ffffff",
                   fontSize: 16,
                   fontStyle: "bold",
@@ -577,8 +576,7 @@ export class Game extends Scene {
       setting: "bgmEnabled" | "sfxEnabled",
     ) => {
       const buttonBackground = this.add.graphics();
-      const button = this.add
-      .text(sideX, y, "", {
+      const button = addGameText(this, sideX, y, "", {
           color: "#ffffff",
           fontSize: 14,
           fontStyle: "bold",
@@ -658,8 +656,7 @@ export class Game extends Scene {
 
     const lobbyButtonBackground = this.add.graphics();
     lobbyButtonBackground.fillStyle(0x345640, 1).fillRoundedRect(sideX - 76, 905, 152, 42, 8);
-    this.add
-      .text(sideX, 926, "로비로 나가기", {
+    addGameText(this, sideX, 926, "로비로 나가기", {
         color: "#fffaf0", fontSize: 15, fontStyle: "bold",
       })
       .setOrigin(0.5)
@@ -675,8 +672,7 @@ export class Game extends Scene {
         this.scene.start("Lobby");
       });
 
-    this.add
-      .text(
+    addGameText(this,
         GAME_WINDOW_WIDTH / 2,
         boardY + GAME_HEIGHT + GAME_BOTTOM_MARGIN / 2,
         "하단 여백에 놓아도 발사됩니다",
