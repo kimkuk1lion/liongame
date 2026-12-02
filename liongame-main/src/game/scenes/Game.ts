@@ -146,15 +146,12 @@ export class Game extends Scene {
     };
     const sideX = GAME_WINDOW_WIDTH - 90;
     addPanel(sideX, 390, 174, 220, 0xf9fff8);
-    this.add.text(sideX, 310, "조작 방법", {
+    this.add.text(sideX, 310, "샷", {
       color: "#315a69", fontSize: 17, fontStyle: "bold",
     }).setOrigin(0.5);
-    this.add.text(sideX - 66, 350, "구슬을 끌어당긴 뒤 놓으세요.\n당긴 방향의 반대로 발사됩니다.\n\n파랑 · 당기는 방향\n초록 · 발사 방향", {
+    this.add.text(sideX - 66, 350, "당겨서 놓기\n반대 방향 발사\n\n파랑 · 당김\n초록 · 발사", {
       color: "#42636e", fontSize: 13, lineSpacing: 7, wordWrap: { width: 140 },
     });
-    this.add.text(GAME_WINDOW_WIDTH / 2, 34, "플레이어 점수", {
-      color: "#315a69", fontSize: 19, fontStyle: "bold",
-    }).setOrigin(0.5);
     const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
     const scorecardHeight = 76;
     const scorecardGap = 12;
@@ -214,7 +211,7 @@ export class Game extends Scene {
     const timingTrack = this.add.rectangle(0, 0, 280, 14, 0xc8d9d8);
     const timingSweetSpot = this.add.rectangle(0, 0, 32, 24, 0x48c99a, 1);
     const timingNeedle = this.add.circle(-140, 0, 11, 0xffcb59).setStrokeStyle(3, 0xffffff);
-    const timingCaption = this.add.text(0, -30, "중앙에 가까울수록 원하는 방향으로 발사", {
+    const timingCaption = this.add.text(0, -30, "타이밍", {
       color: "#42636e",
       fontSize: 15,
       fontStyle: "bold",
@@ -232,7 +229,7 @@ export class Game extends Scene {
         .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 32)
         .lineStyle(4, 0xffd274, 1)
         .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 32),
-      this.add.text(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 190, "게임 종료", {
+      this.add.text(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 190, "한 판 끝!", {
         color: "#244657", fontSize: 46, fontStyle: "bold",
       }).setOrigin(0.5),
     ]);
@@ -398,7 +395,7 @@ export class Game extends Scene {
             .setColor(!marble.alive ? "#91a0a0" : active ? "#a56312" : "#71888a")
             .setAlpha(marble.alive ? 1 : 0.68);
         });
-        gameOverSummary.setText(this.manuallyEnded ? "게임을 종료했습니다." : "마지막 구슬만 남았습니다.");
+        gameOverSummary.setText(this.manuallyEnded ? "게임 종료" : "마지막 구슬만 남았습니다.");
         args.marbles.forEach((marble, i) => {
           gameOverMarbleImages[i]
             .setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
@@ -573,7 +570,7 @@ export class Game extends Scene {
     };
     const addGameOverButton = (y: number, title: string, subtitle: string, action: () => void) => {
       const buttonArt = this.add.graphics();
-      const buttonColor = title.includes("초기화") ? 0x4e88c7 : 0x32a783;
+      const buttonColor = title.includes("새 게임") ? 0x4e88c7 : 0x32a783;
       buttonArt.fillStyle(buttonColor, 1).fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 52, 530, 104, 25);
       buttonArt.lineStyle(3, 0xffffff, 0.9).strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 52, 530, 104, 25);
       const button = this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 530, 104, 0xffffff, 0.001)
@@ -589,18 +586,18 @@ export class Game extends Scene {
     };
     addGameOverButton(
       GAME_WINDOW_HEIGHT / 2 + 75,
-      "점수 유지하고 다음 게임",
-      "현재 구슬별 점수를 이어갑니다",
+      "점수 이어가기",
+      "다음 판에 이어서",
       () => restartWithScoreChoice(true),
     );
     addGameOverButton(
       GAME_WINDOW_HEIGHT / 2 + 175,
-      "점수 초기화하고 새 게임",
-      "모든 점수를 0점으로 시작합니다",
+      "새 게임",
+      "점수 초기화",
       () => restartWithScoreChoice(false),
     );
     addPanel(sideX, 800, 174, 395, 0xf9fff8);
-    this.add.text(sideX - 80, 610, "사운드 설정", {
+    this.add.text(sideX - 80, 610, "소리", {
       color: "#315a69", fontSize: 17, fontStyle: "bold",
     });
 
@@ -636,7 +633,7 @@ export class Game extends Scene {
       update();
     };
 
-    createSoundToggle(655, "배경음악", "bgmEnabled");
+    createSoundToggle(655, "BGM", "bgmEnabled");
     createSoundToggle(705, "효과음", "sfxEnabled");
 
     const createVolumeSlider = (y: number, label: string, setting: "bgmVolume" | "sfxVolume") => {
@@ -686,7 +683,7 @@ export class Game extends Scene {
       update();
     };
 
-    createVolumeSlider(770, "배경음악", "bgmVolume");
+    createVolumeSlider(770, "BGM", "bgmVolume");
     createVolumeSlider(840, "효과음", "sfxVolume");
 
     const lobbyButtonBackground = this.add.graphics();
