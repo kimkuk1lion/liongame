@@ -100,6 +100,10 @@ export class Game extends Scene {
     this.load.setPath("assets");
     this.load.image("marble_red", "marble_red.png");
     this.load.image("marble_green", "marble_green.png");
+    this.load.image("kenney-hole", "kenney/hole.png");
+    this.load.image("kenney-ball-blue", "kenney/ball_blue.png");
+    this.load.image("kenney-ball-red", "kenney/ball_red.png");
+    this.load.image("kenney-block", "kenney/block_narrow.png");
     this.marbleAppearances.forEach((appearance) => {
       if (appearance.kind !== "custom") return;
       const key = `uploaded-marble-${marbleAppearanceTextureId(appearance)}`;
@@ -121,7 +125,6 @@ export class Game extends Scene {
     this.add.rectangle(boardX - 10, boardY - 10, GAME_WIDTH + 20, GAME_HEIGHT + 20, 0xe8e9e1)
       .setOrigin(0).setStrokeStyle(1, 0xd3d8ce, 1);
     this.createMarbleTextures();
-    this.createHoleTexture();
     const board = this.add.container(boardX, boardY);
     const background = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x596d59)
@@ -232,27 +235,33 @@ export class Game extends Scene {
     }).setOrigin(0.5), 560, 44);
     gameOverOverlay.add(gameOverSummary);
     const gameOverMarbleImages: Phaser.GameObjects.Image[] = [];
+    const gameOverMarbleShellImages: Phaser.GameObjects.Image[] = [];
     const gameOverMarbleNumbers: Phaser.GameObjects.Text[] = [];
     const gameOverScoreTexts: Phaser.GameObjects.Text[] = [];
     const gameOverCenterY = GAME_WINDOW_HEIGHT / 2;
     for (let i = 0; i < this.initialPlayerCount; i += 1) {
       const x = GAME_WINDOW_WIDTH / 2 + (i - (this.initialPlayerCount - 1) / 2) * 145;
       const y = gameOverCenterY - 76;
-      const image = this.add.image(x, y, marbleTextureKey(i, this.marbleAppearances[i], false)).setDisplaySize(44, 44);
+      const shell = this.add.image(x, y, i % 2 === 0 ? "kenney-ball-blue" : "kenney-ball-red")
+        .setDisplaySize(50, 50);
+      const image = this.add.image(x, y, marbleTextureKey(i, this.marbleAppearances[i], false)).setDisplaySize(40, 40);
       const number = addGameText(this, x, y - 1, `${i + 1}`, {
         color: "#ffffff", fontSize: 17, fontStyle: "bold", stroke: "#17313b", strokeThickness: 4,
       }).setOrigin(0.5);
       const score = fitGameText(addGameText(this, x, gameOverCenterY - 38, "0점", {
         color: "#25352d", fontSize: 20, fontStyle: "bold",
       }).setOrigin(0.5), 120, 30);
+      gameOverMarbleShellImages.push(shell);
       gameOverMarbleImages.push(image);
       gameOverMarbleNumbers.push(number);
       gameOverScoreTexts.push(score);
     }
-    gameOverOverlay.add([...gameOverMarbleImages, ...gameOverMarbleNumbers, ...gameOverScoreTexts]);
+    gameOverOverlay.add([...gameOverMarbleShellImages, ...gameOverMarbleImages, ...gameOverMarbleNumbers, ...gameOverScoreTexts]);
     const marbleImages: Phaser.GameObjects.Image[] = [];
+    const marbleShellImages: Phaser.GameObjects.Image[] = [];
     const marbleShadows: Phaser.GameObjects.Ellipse[] = [];
     const holeImages: Phaser.GameObjects.Image[] = [];
+    const obstacleImages: Phaser.GameObjects.Image[] = [];
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
     let renderedMapIndex = -1;
 
@@ -268,6 +277,8 @@ export class Game extends Scene {
         if (marbleImages.length === 0) {
           args.marbles.forEach((marble) => {
             marbleShadows.push(this.add.ellipse(0, 0, 31, 13, 0x07100d, 0.42).setDepth(0.4));
+            marbleShellImages.push(this.add.image(0, 0, marble.id % 2 === 0 ? "kenney-ball-blue" : "kenney-ball-red")
+              .setDisplaySize(42, 42).setDepth(0.7));
             marbleImages.push(this.add.image(0, 0, marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
               .setDisplaySize(34, 34).setDepth(1));
             marbleLabelTexts.push(
@@ -282,9 +293,9 @@ export class Game extends Scene {
             );
           });
           args.holes.forEach((hole) => {
-            holeImages.push(this.add.image(hole.x, hole.y, "hole_polished").setDisplaySize(68, 68));
+            holeImages.push(this.add.image(hole.x, hole.y, "kenney-hole").setDisplaySize(68, 68));
           });
-          board.add([...holeImages, ...marbleShadows, ...marbleImages, ...marbleLabelTexts]);
+          board.add([...holeImages, ...marbleShadows, ...marbleShellImages, ...marbleImages, ...marbleLabelTexts]);
         }
 
         if (renderedMapIndex !== args.mapIndex) {
@@ -300,6 +311,7 @@ export class Game extends Scene {
           }
           terrain.fillStyle(args.map.obstacleColor, 1);
           terrain.lineStyle(4, args.map.obstacleHighlight, 1);
+          obstacleImages.splice(0).forEach((image) => image.destroy());
           if (args.obstaclesEnabled) {
             args.map.obstacles.forEach((obstacle) => {
               const x = obstacle.x - obstacle.width / 2;
@@ -316,8 +328,15 @@ export class Game extends Scene {
               terrain.strokeRoundedRect(x, y, obstacle.width, obstacle.height, 5);
               terrain.lineStyle(1, 0xffffff, 0.13);
               terrain.lineBetween(x + 6, y + obstacle.height - 2, x + obstacle.width - 6, y + obstacle.height - 2);
+              const horizontal = obstacle.width >= obstacle.height;
+              const block = this.add.image(obstacle.x, obstacle.y, "kenney-block")
+                .setDisplaySize(horizontal ? obstacle.height : obstacle.width, horizontal ? obstacle.width : obstacle.height)
+                .setRotation(horizontal ? Math.PI / 2 : 0)
+                .setDepth(-40);
+              obstacleImages.push(block);
             });
           }
+          board.add(obstacleImages);
           terrain.fillStyle(0xffffff, 0.018).fillEllipse(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH * 0.84, GAME_HEIGHT * 0.72);
           terrain.lineStyle(2, 0x263b31, 0.75);
           terrain.strokeRoundedRect(8, 8, GAME_WIDTH - 16, GAME_HEIGHT - 16, 12);
@@ -411,6 +430,7 @@ export class Game extends Scene {
 
           const image = marbleImages[i];
           marbleShadows[i].setPosition(marble.x + 2, marble.y + 9).setAlpha(marble.alive ? 0.48 : 0);
+          marbleShellImages[i].setPosition(marble.x, marble.y).setAlpha(marble.alive ? 1 : 0);
           image.setPosition(marble.x, marble.y);
           image.setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion));
           image.setAlpha(marble.alive ? 1 : 0);
@@ -908,49 +928,4 @@ export class Game extends Scene {
     });
   }
 
-  private createHoleTexture() {
-    const key = "hole_polished";
-    if (this.textures.exists(key)) return;
-    const texture = this.textures.createCanvas(key, 128, 128);
-    if (!texture) return;
-    const context = texture.getContext();
-    context.clearRect(0, 0, 128, 128);
-    context.fillStyle = "rgba(5,10,8,0.62)";
-    context.beginPath();
-    context.ellipse(64, 77, 49, 25, 0, 0, Math.PI * 2);
-    context.fill();
-    const rim = context.createRadialGradient(43, 34, 7, 64, 64, 63);
-    rim.addColorStop(0, "#7c8973");
-    rim.addColorStop(0.37, "#49574b");
-    rim.addColorStop(0.47, "#c0b986");
-    rim.addColorStop(0.54, "#7c805d");
-    rim.addColorStop(0.65, "#34453a");
-    rim.addColorStop(0.79, "#26352d");
-    rim.addColorStop(0.91, "rgba(28,45,36,0.78)");
-    rim.addColorStop(1, "rgba(28,45,36,0)");
-    context.fillStyle = rim;
-    context.beginPath();
-    context.arc(64, 62, 62, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = "rgba(242,235,195,0.64)";
-    context.lineWidth = 2.5;
-    context.beginPath();
-    context.ellipse(64, 64, 46, 38, 0, Math.PI * 1.12, Math.PI * 1.88);
-    context.stroke();
-    const opening = context.createRadialGradient(52, 47, 1, 64, 65, 43);
-    opening.addColorStop(0, "#050807");
-    opening.addColorStop(0.7, "#0b100e");
-    opening.addColorStop(0.91, "#121a15");
-    opening.addColorStop(1, "#26352c");
-    context.fillStyle = opening;
-    context.beginPath();
-    context.ellipse(64, 64, 34, 28, 0, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = "rgba(245,241,214,0.72)";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.ellipse(64, 64, 35, 29, 0, Math.PI * 1.08, Math.PI * 1.92);
-    context.stroke();
-    texture.refresh();
-  }
 }

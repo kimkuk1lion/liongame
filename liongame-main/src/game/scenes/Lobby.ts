@@ -62,7 +62,9 @@ export class Lobby extends Scene {
   }
 
   preload() {
-    // The lobby art is drawn with Phaser primitives, so no external image is needed.
+    this.load.setPath("assets");
+    this.load.image("ui-button-green", "kenney/button_green.png");
+    this.load.image("ui-button-neutral", "kenney/button_neutral.png");
   }
 
   create() {
@@ -168,9 +170,8 @@ export class Lobby extends Scene {
       const y = 1080;
       const width = 430;
       const height = 88;
-      const art = this.keep(this.add.graphics());
-      art.fillStyle(0xf9faf6, 1).fillRoundedRect(x - width / 2, y - height / 2, width, height, 16)
-        .lineStyle(1, 0xdce3d9, 1).strokeRoundedRect(x - width / 2, y - height / 2, width, height, 16);
+      const art = this.keep(this.add.nineslice(x, y, "ui-button-neutral", undefined, width, height, 20, 20, 12, 12)
+        .setTint(0xf8f7f2));
       const button = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       this.keep(fitGameText(addGameText(this, x - 190, y - 12, label, {
@@ -1008,20 +1009,16 @@ export class Lobby extends Scene {
 
   private addActionButton(y: number, title: string, sub: string, action: () => void) {
     const primary = /시작|확인하고 새 게임|방 만들기/.test(title);
-    const face = this.keep(this.add.graphics());
-    const drawFace = (color: number) => {
-      face.clear();
-      face.fillStyle(color, 1).fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 285, y - 53, 570, 106, 10);
-      face.lineStyle(1, primary ? 0x345640 : 0xd8d8cf, 0.95)
-        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 285, y - 53, 570, 106, 10);
-    };
-    drawFace(primary ? 0x345640 : 0xf8f7f2);
+    const face = this.keep(this.add.nineslice(
+      GAME_WINDOW_WIDTH / 2, y, primary ? "ui-button-green" : "ui-button-neutral", undefined,
+      570, 106, 20, 20, 12, 12,
+    ).setTint(primary ? 0x345640 : 0xf8f7f2));
     this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 570, 106, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true })).on("pointerdown", () => {
         playSoundEffect("ui");
         action();
-      }).on("pointerover", () => drawFace(primary ? 0x3c614b : 0xf0efe9))
-      .on("pointerout", () => drawFace(primary ? 0x345640 : 0xf8f7f2));
+      }).on("pointerover", () => face.setAlpha(0.82))
+      .on("pointerout", () => face.setAlpha(1));
     this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 18, title, {
       color: primary ? "#f8f7f2" : "#25352d", fontSize: 23, fontStyle: "bold",
     }).setOrigin(0.5), 510, 36));
