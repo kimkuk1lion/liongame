@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Gowun Dodum";
+  src: url("./fonts/GowunDodum-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: block;
+}
+
 html,
 body {
   width: 100%;
@@ -5,14 +13,15 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: #f4f2eb;
+  background-color: #f0f3ed;
+  font-family: "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif;
 }
 
 #game-container {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background-color: #f4f2eb;
+  background-color: #f0f3ed;
 }
 
 #game-container canvas {

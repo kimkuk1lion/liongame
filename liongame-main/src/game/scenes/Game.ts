@@ -15,7 +15,7 @@ import { loadMarbleAppearance, loadObstaclesEnabled, loadSoundSettings, saveSoun
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { recordAccountGame } from "../records";
-import { addGameText } from "../uiText";
+import { addGameText, fitGameText } from "../uiText";
 
 type GameLaunchData = {
   initialMapIndex?: number;
@@ -114,8 +114,8 @@ export class Game extends Scene {
     startBackgroundMusic();
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf4f2eb).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, 0xf8f7f2).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f3ed).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, 0xf9faf6).setOrigin(0);
     const ambient = this.add.graphics();
     ambient.lineStyle(1, 0xdeddd4, 1).lineBetween(64, GAME_TOP_MARGIN - 8, GAME_WINDOW_WIDTH - 64, GAME_TOP_MARGIN - 8);
     this.add.rectangle(boardX - 10, boardY - 10, GAME_WIDTH + 20, GAME_HEIGHT + 20, 0xe8e9e1)
@@ -150,7 +150,7 @@ export class Game extends Scene {
       color: "#73786f", fontSize: 13, lineSpacing: 7, wordWrap: { width: 140 },
     });
     const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
-      const scorecardHeight = 78;
+    const scorecardHeight = 88;
     const scorecardGap = 12;
     const scorecardStartX = (GAME_WINDOW_WIDTH - (this.initialPlayerCount * scorecardWidth + (this.initialPlayerCount - 1) * scorecardGap)) / 2;
     const scorecardY = 118;
@@ -167,15 +167,15 @@ export class Game extends Scene {
         : this.computerPlayerIds.length === 0
         ? `플레이어 ${i + 1}`
         : i === 0 ? "나" : `컴퓨터 ${aiNumber}`;
-      scorecardNames.push(addGameText(this, left + 23, scorecardY - 14, playerName, {
+      scorecardNames.push(fitGameText(addGameText(this, left + 15, scorecardY - 18, playerName, {
         color: "#39483d", fontSize: 14, fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(6));
-      scorecardScores.push(addGameText(this, left + 23, scorecardY + 14, "0점", {
-        color: "#25352d", fontSize: 22, fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(6));
-      scorecardStatuses.push(addGameText(this, left + scorecardWidth - 13, scorecardY - 14, "대기", {
+      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 98, 28));
+      scorecardScores.push(fitGameText(addGameText(this, left + 15, scorecardY + 19, "0점", {
+        color: "#25352d", fontSize: 23, fontStyle: "bold",
+      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 30, 34));
+      scorecardStatuses.push(fitGameText(addGameText(this, left + scorecardWidth - 12, scorecardY - 18, "대기", {
         color: "#73786f", fontSize: 12, fontStyle: "bold",
-      }).setOrigin(1, 0.5).setDepth(6));
+      }).setOrigin(1, 0.5).setDepth(6), 64, 26));
     }
     const turnMarker = this.add.graphics().setDepth(3);
     const targetHoleMarker = this.add.graphics().setDepth(2);
@@ -207,29 +207,29 @@ export class Game extends Scene {
     gameOverOverlay.add([
       this.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x1c241f, 0.46),
       this.add.graphics().fillStyle(0xf8f7f2, 1)
-        .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 12)
+        .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 24)
         .lineStyle(1, 0xd8d8cf, 1)
-        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 12),
-      addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 190, "한 판 끝!", {
+        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 325, GAME_WINDOW_HEIGHT / 2 - 258, 650, 510, 24),
+      fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 205, "한 판 끝!", {
         color: "#25352d", fontSize: 38, fontStyle: "bold",
-      }).setOrigin(0.5),
+      }).setOrigin(0.5), 560, 60),
     ]);
     const disconnectOverlay = this.add.container(0, 0).setDepth(300).setVisible(false);
-    const disconnectMessage = addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, "", {
+    const disconnectMessage = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, "", {
       color: "#25352d", fontSize: 22, fontStyle: "bold", align: "center", lineSpacing: 12,
       wordWrap: { width: 540 },
-    }).setOrigin(0.5);
+    }).setOrigin(0.5), 530, 158);
     disconnectOverlay.add([
       this.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x1c241f, 0.46),
       this.add.graphics().fillStyle(0xf8f7f2, 1)
-        .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 294, GAME_WINDOW_HEIGHT / 2 - 120, 588, 216, 12)
+        .fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 294, GAME_WINDOW_HEIGHT / 2 - 120, 588, 216, 22)
         .lineStyle(1, 0xd8d8cf, 1)
-        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 294, GAME_WINDOW_HEIGHT / 2 - 120, 588, 216, 12),
+        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 294, GAME_WINDOW_HEIGHT / 2 - 120, 588, 216, 22),
       disconnectMessage,
     ]);
-    const gameOverSummary = addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 120, "마지막 구슬만 남았습니다.", {
+    const gameOverSummary = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 148, "마지막 구슬만 남았습니다.", {
       color: "#73786f", fontSize: 19, align: "center", lineSpacing: 8, wordWrap: { width: 560 },
-    }).setOrigin(0.5);
+    }).setOrigin(0.5), 560, 44);
     gameOverOverlay.add(gameOverSummary);
     const gameOverMarbleImages: Phaser.GameObjects.Image[] = [];
     const gameOverMarbleNumbers: Phaser.GameObjects.Text[] = [];
@@ -237,14 +237,14 @@ export class Game extends Scene {
     const gameOverCenterY = GAME_WINDOW_HEIGHT / 2;
     for (let i = 0; i < this.initialPlayerCount; i += 1) {
       const x = GAME_WINDOW_WIDTH / 2 + (i - (this.initialPlayerCount - 1) / 2) * 145;
-      const y = gameOverCenterY - 48;
+      const y = gameOverCenterY - 76;
       const image = this.add.image(x, y, marbleTextureKey(i, this.marbleAppearances[i], false)).setDisplaySize(44, 44);
       const number = addGameText(this, x, y - 1, `${i + 1}`, {
         color: "#ffffff", fontSize: 17, fontStyle: "bold", stroke: "#17313b", strokeThickness: 4,
       }).setOrigin(0.5);
-      const score = addGameText(this, x, gameOverCenterY - 8, "0점", {
+      const score = fitGameText(addGameText(this, x, gameOverCenterY - 38, "0점", {
         color: "#25352d", fontSize: 20, fontStyle: "bold",
-      }).setOrigin(0.5);
+      }).setOrigin(0.5), 120, 30);
       gameOverMarbleImages.push(image);
       gameOverMarbleNumbers.push(number);
       gameOverScoreTexts.push(score);
@@ -370,18 +370,20 @@ export class Game extends Scene {
           const top = scorecardY - scorecardHeight / 2;
           const card = scorecardBackgrounds[i];
           card.clear();
-          card.fillStyle(active ? 0x345640 : 0xf8f7f2, 1).fillRoundedRect(left, top, scorecardWidth, scorecardHeight, 9);
+          card.fillStyle(active ? 0x345640 : 0xf9faf6, 1).fillRoundedRect(left, top, scorecardWidth, scorecardHeight, 16);
           card.lineStyle(1, active ? 0x345640 : 0xd8d8cf, 1)
-            .strokeRoundedRect(left, top, scorecardWidth, scorecardHeight, 11);
+            .strokeRoundedRect(left, top, scorecardWidth, scorecardHeight, 16);
           if (active) {
-            card.fillStyle(0xc9d8c9, 1).fillRoundedRect(left + 9, top + 15, 3, 48, 2);
+            card.fillStyle(0xc9d8c9, 1).fillRoundedRect(left + 9, top + 14, 3, 60, 2);
           }
           scorecardNames[i].setColor(active ? "#ffffff" : "#39483d").setAlpha(marble.alive ? 1 : 0.55);
-          scorecardScores[i].setColor(active ? "#ffffff" : "#25352d").setText(`${marble.score}점`).setAlpha(marble.alive ? 1 : 0.55);
+          fitGameText(scorecardScores[i].setColor(active ? "#ffffff" : "#25352d").setText(`${marble.score}점`), scorecardWidth - 30, 34)
+            .setAlpha(marble.alive ? 1 : 0.55);
           scorecardStatuses[i]
-            .setText(!marble.alive ? "탈락" : active && isComputerTurn ? "컴퓨터 차례" : active ? "내 차례" : marble.lion ? "사자 구슬" : "대기")
+            .setText(!marble.alive ? "탈락" : active && isComputerTurn ? "AI 차례" : active ? "차례" : marble.lion ? "사자" : "대기")
             .setColor(!marble.alive ? "#929991" : active ? "#e1ebe3" : "#73786f")
             .setAlpha(marble.alive ? 1 : 0.68);
+          fitGameText(scorecardStatuses[i], 64, 26);
         });
         gameOverSummary.setText(this.manuallyEnded ? "게임 종료" : "마지막 구슬만 남았습니다.");
         args.marbles.forEach((marble, i) => {
@@ -389,7 +391,7 @@ export class Game extends Scene {
             .setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
             .setAlpha(marble.alive ? 1 : 0.48);
           gameOverMarbleNumbers[i].setAlpha(marble.alive ? 1 : 0.7);
-          gameOverScoreTexts[i].setText(`${marble.score}점`);
+          fitGameText(gameOverScoreTexts[i].setText(`${marble.score}점`), 120, 30);
         });
         gameOverOverlay.setVisible(args.state === "game_over");
         holeImages.forEach((hole) => hole.setAlpha(0.42));
@@ -538,17 +540,17 @@ export class Game extends Scene {
     const addGameOverButton = (y: number, title: string, subtitle: string, action: () => void) => {
       const buttonArt = this.add.graphics();
       const buttonColor = title.includes("새 게임") ? 0xf0efe9 : 0x345640;
-      buttonArt.fillStyle(buttonColor, 1).fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 48, 530, 96, 10);
+      buttonArt.fillStyle(buttonColor, 1).fillRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 48, 530, 96, 16);
       buttonArt.lineStyle(1, title.includes("새 게임") ? 0xd8d8cf : 0x345640, 1)
-        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 48, 530, 96, 10);
+        .strokeRoundedRect(GAME_WINDOW_WIDTH / 2 - 265, y - 48, 530, 96, 16);
       const button = this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 530, 104, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });
-      const titleText = addGameText(this, GAME_WINDOW_WIDTH / 2, y - 15, title, {
+      const titleText = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 15, title, {
         color: title.includes("새 게임") ? "#25352d" : "#ffffff", fontSize: 22, fontStyle: "bold",
-      }).setOrigin(0.5);
-      const subtitleText = addGameText(this, GAME_WINDOW_WIDTH / 2, y + 23, subtitle, {
+      }).setOrigin(0.5), 490, 34);
+      const subtitleText = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y + 23, subtitle, {
         color: title.includes("새 게임") ? "#73786f" : "#dce6dd", fontSize: 14,
-      }).setOrigin(0.5);
+      }).setOrigin(0.5), 490, 28);
       gameOverOverlay.add([buttonArt, button, titleText, subtitleText]);
       button.on("pointerdown", action);
     };

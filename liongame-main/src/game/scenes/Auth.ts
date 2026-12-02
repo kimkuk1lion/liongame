@@ -21,8 +21,8 @@ export class Auth extends Scene {
   }
 
   async create() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf4f2eb).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0xf8f7f2).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f3ed).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0xf9faf6).setOrigin(0);
     const decor = this.add.graphics();
     decor.lineStyle(1, 0xdeddd4, 1).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
     const mark = this.add.graphics();
@@ -56,9 +56,9 @@ export class Auth extends Scene {
     const panel = document.createElement("div");
     panel.style.cssText = [
       "box-sizing:border-box", "width:min(520px,90vw)", "padding:34px 38px 30px",
-      "border:1px solid #deddd4", "border-radius:10px", "background:#ffffff",
-      "box-shadow:0 8px 24px rgba(35,45,38,.08)", "color:#25352d",
-      "font-family:system-ui,'Malgun Gothic',sans-serif", "text-align:center",
+      "border:1px solid #dce3d9", "border-radius:20px", "background:#f9faf6",
+      "box-shadow:0 16px 42px rgba(35,45,38,.09)", "color:#25352d",
+      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "text-align:center", "line-height:1.55",
     ].join(";");
     panel.innerHTML = `
       <div style="font-size:24px;font-weight:600;margin-bottom:8px">로그인</div>

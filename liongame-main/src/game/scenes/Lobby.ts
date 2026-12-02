@@ -36,7 +36,7 @@ import {
   respondToFriendRequest,
   sendFriendRequest,
 } from "../friends";
-import { addGameText } from "../uiText";
+import { addGameText, fitGameText } from "../uiText";
 
 export class Lobby extends Scene {
   private viewObjects: Phaser.GameObjects.GameObject[] = [];
@@ -73,12 +73,12 @@ export class Lobby extends Scene {
     startBackgroundMusic();
     this.drawLobbyBackdrop();
     this.drawMascot(GAME_WINDOW_WIDTH / 2, 285);
-    addGameText(this, GAME_WINDOW_WIDTH / 2, 464, "사자 구슬 게임", {
+    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 464, "사자 구슬 게임", {
       color: "#25352d", fontSize: 44, fontStyle: "bold",
-    }).setOrigin(0.5);
-    addGameText(this, GAME_WINDOW_WIDTH / 2, 518, "당기고 놓아 구슬을 다음 홀로 보내세요", {
+    }).setOrigin(0.5), 760, 72);
+    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 518, "당기고 놓아 구슬을 다음 홀로 보내세요", {
       color: "#73786f", fontSize: 16,
-    }).setOrigin(0.5);
+    }).setOrigin(0.5), 820, 36);
     this.drawAccountControl();
     this.showMenu();
   }
@@ -109,8 +109,8 @@ export class Lobby extends Scene {
   }
 
   private drawLobbyBackdrop() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf4f2eb).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0xf8f7f2).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f3ed).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0xf9faf6).setOrigin(0);
     const decor = this.add.graphics();
     decor.lineStyle(1, 0xdeddd4, 0.9).lineBetween(72, 620, GAME_WINDOW_WIDTH - 72, 620);
   }
@@ -144,19 +144,19 @@ export class Lobby extends Scene {
       const draw = (hover = false) => {
         art.clear();
         art.fillStyle(primary ? (hover ? 0x3c614b : 0x345640) : (hover ? 0xf0efe9 : 0xf8f7f2), 1)
-          .fillRoundedRect(x - width / 2, y - height / 2, width, height, 12);
+        .fillRoundedRect(x - width / 2, y - height / 2, width, height, 20);
         art.lineStyle(1, primary ? 0x345640 : 0xd8d8cf, 1)
-          .strokeRoundedRect(x - width / 2, y - height / 2, width, height, 12);
+          .strokeRoundedRect(x - width / 2, y - height / 2, width, height, 20);
       };
       draw();
       const plate = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
-      this.keep(addGameText(this, x, y - 10, title === "플레이" ? "혼자 플레이" : title, {
+      this.keep(fitGameText(addGameText(this, x, y - 10, title === "플레이" ? "혼자 플레이" : title, {
         color: primary ? "#f8f7f2" : "#25352d", fontSize: 27, fontStyle: "bold",
-      }).setOrigin(0.5));
-      this.keep(addGameText(this, x, y + 30, primary ? "컴퓨터와 대전" : "방을 만들거나 참여하기", {
+      }).setOrigin(0.5), width - 48, 42));
+      this.keep(fitGameText(addGameText(this, x, y + 30, primary ? "컴퓨터와 대전" : "방을 만들거나 참여하기", {
         color: primary ? "#dce6dd" : "#777c73", fontSize: 15,
-      }).setOrigin(0.5));
+      }).setOrigin(0.5), width - 48, 32));
       plate.on("pointerover", () => draw(true));
       plate.on("pointerout", () => draw());
       plate.on("pointerdown", () => { playSoundEffect("ui"); action(); });
@@ -169,15 +169,16 @@ export class Lobby extends Scene {
       const width = 430;
       const height = 88;
       const art = this.keep(this.add.graphics());
-      art.fillStyle(0xeeeDE5, 1).fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+      art.fillStyle(0xf9faf6, 1).fillRoundedRect(x - width / 2, y - height / 2, width, height, 16)
+        .lineStyle(1, 0xdce3d9, 1).strokeRoundedRect(x - width / 2, y - height / 2, width, height, 16);
       const button = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
-      this.keep(addGameText(this, x - 190, y - 12, label, {
+      this.keep(fitGameText(addGameText(this, x - 190, y - 12, label, {
         color: "#39483d", fontSize: 15, fontStyle: "bold",
-      }).setOrigin(0, 0.5));
-      this.keep(addGameText(this, x - 190, y + 15, value, {
+      }).setOrigin(0, 0.5), 280, 28));
+      this.keep(fitGameText(addGameText(this, x - 190, y + 15, value, {
         color: "#777c73", fontSize: 14,
-      }).setOrigin(0, 0.5));
+      }).setOrigin(0, 0.5), 300, 26));
       this.keep(addGameText(this, x + 190, y, "→", {
         color: "#596c5d", fontSize: 19,
       }).setOrigin(1, 0.5));
@@ -196,14 +197,22 @@ export class Lobby extends Scene {
     ];
     utilities.forEach(({ x, label, action }) => {
       const y = 1260;
-      const button = this.keep(this.add.rectangle(x, y, 210, 64, 0xffffff, 0.001)
+      const art = this.keep(this.add.graphics());
+      const draw = (hover = false) => {
+        art.clear();
+        art.fillStyle(hover ? 0xe3eae0 : 0xf9faf6, 1)
+          .fillRoundedRect(x - 100, y - 30, 200, 60, 16);
+        art.lineStyle(1, 0xdce3d9, 1).strokeRoundedRect(x - 100, y - 30, 200, 60, 16);
+      };
+      draw();
+      const button = this.keep(this.add.rectangle(x, y, 200, 60, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       const text = this.keep(addGameText(this, x, y, label, {
         color: "#667166", fontSize: 15,
       }).setOrigin(0.5));
       button.on("pointerdown", () => { playSoundEffect("ui"); action(); });
-      button.on("pointerover", () => text.setColor("#345640"));
-      button.on("pointerout", () => text.setColor("#667166"));
+      button.on("pointerover", () => { draw(true); text.setColor("#345640"); });
+      button.on("pointerout", () => { draw(); text.setColor("#667166"); });
     });
   }
 
@@ -699,9 +708,9 @@ export class Lobby extends Scene {
       .fillRoundedRect(x - width / 2, y - height / 2 + 4, width, height, 14);
     this.keep(this.add.graphics()).fillStyle(0xffffff, 1).fillRoundedRect(x - width / 2, y - height / 2, width, height, 12)
       .lineStyle(1, 0xd8d8cf, 0.74).strokeRoundedRect(x - width / 2, y - height / 2, width, height, 12);
-    this.keep(addGameText(this, x - width / 2 + 24, y - 15, `${listing.hasPassword ? "비밀번호 · " : ""}${listing.title}`, {
+    this.keep(fitGameText(addGameText(this, x - width / 2 + 24, y - 15, `${listing.hasPassword ? "비밀번호 · " : ""}${listing.title}`, {
       color: "#25352d", fontSize: 19, fontStyle: "bold", wordWrap: { width: 500 },
-    }).setOrigin(0, 0.5));
+    }).setOrigin(0, 0.5), 500, 48));
     this.keep(addGameText(this, x + width / 2 - 24, y - 15, `${listing.playerCount}/4`, {
       color: "#34473b", fontSize: 17, fontStyle: "bold",
     }).setOrigin(1, 0.5));
@@ -773,16 +782,16 @@ export class Lobby extends Scene {
     if (!room) return;
     this.clearView();
     this.addHeading("대기실");
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 770, room.title, {
+    this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 770, room.title, {
       color: "#34473b", fontSize: 18, fontStyle: "bold",
-    }).setOrigin(0.5));
+    }).setOrigin(0.5), 720, 36));
     this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 825, room.hasPassword ? "비밀번호 설정됨" : "공개 방", {
       color: "#25352d", fontSize: 30, fontStyle: "bold",
     }).setOrigin(0.5));
-    const roomInvite = this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 875,
+    const roomInvite = this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 875,
       `초대 코드 ${room.code} · 눌러서 복사${room.hasPassword ? " · 비밀번호는 따로 전달하세요" : ""}`, {
         color: "#345640", fontSize: 16, fontStyle: "bold",
-      }).setOrigin(0.5).setInteractive({ useHandCursor: true }));
+      }).setOrigin(0.5), 760, 38).setInteractive({ useHandCursor: true }));
     roomInvite.on("pointerdown", () => {
       if (!navigator.clipboard) {
         window.alert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`);
@@ -795,14 +804,15 @@ export class Lobby extends Scene {
     this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 940, "참가자", {
       color: "#34473b", fontSize: 20, fontStyle: "bold",
     }).setOrigin(0.5));
-    const roster = this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1035, "연결 중…", {
+    const roster = this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 1035, "연결 중…", {
       color: "#39483d", fontSize: 22, align: "center", lineSpacing: 16,
-    }).setOrigin(0.5));
+    }).setOrigin(0.5), 700, 190));
     const updateRoster = (players: OnlinePlayer[]) => {
       if (!roster.active) return;
       roster.setText(players.slice(0, 4).map((player, index) =>
         `${player.profile.avatar} ${player.profile.name === "플레이어" ? `플레이어 ${index + 1}` : player.profile.name}${player.isHost ? " · 방장" : ""}${player.playerId === room.playerId ? " (나)" : ""}`,
       ).join("\n"));
+      fitGameText(roster, 700, 190);
       startButton?.setAlpha(room.isHost && players.length >= 2 ? 1 : 0.45);
     };
     let startButton: Phaser.GameObjects.Rectangle | null = null;
@@ -942,12 +952,12 @@ export class Lobby extends Scene {
         action();
       }).on("pointerover", () => drawFace(primary ? 0x3c614b : 0xf0efe9))
       .on("pointerout", () => drawFace(primary ? 0x345640 : 0xf8f7f2));
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 18, title, {
+    this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 18, title, {
       color: primary ? "#f8f7f2" : "#25352d", fontSize: 23, fontStyle: "bold",
-    }).setOrigin(0.5));
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, y + 27, sub, {
+    }).setOrigin(0.5), 510, 36));
+    this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y + 27, sub, {
       color: primary ? "#dce6dd" : "#73786f", fontSize: 14,
-    }).setOrigin(0.5));
+    }).setOrigin(0.5), 520, 32));
   }
 
   private showSound() {
