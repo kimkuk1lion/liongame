@@ -659,7 +659,7 @@ export class Lobby extends Scene {
     this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 755, "공개 대기실에서 방을 골라 입장할 수 있습니다.", {
       color: "#73786f", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0.5));
-    this.addActionButton(865, "방 만들기", "제목과 비밀번호를 정해 대기실을 엽니다", () => { void this.createOnlineRoom(); });
+    this.addActionButton(865, "방 만들기", "제목과 비밀번호를 한 번에 설정합니다", () => this.showRoomCreateForm());
     this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 965, "참여 가능한 방", {
       color: "#34473b", fontSize: 22, fontStyle: "bold",
     }).setOrigin(0.5));
@@ -722,37 +722,107 @@ export class Lobby extends Scene {
       .on("pointerdown", () => { void this.joinOnlineRoom(listing); }));
   }
 
-  private async createOnlineRoom() {
-    if (!this.onlineDirectory) return;
-    const titleInput = window.prompt("방 제목을 입력해 주세요. (2~24자)");
-    if (titleInput === null) return;
-    const title = titleInput.trim().slice(0, 24);
-    if (title.length < 2) {
-      this.onlineMessage = "방 제목은 2자 이상 입력해 주세요.";
+  private showRoomCreateForm() {
+    this.onlineScreenActive = false;
+    this.keep(this.add.rectangle(
+      GAME_WINDOW_WIDTH / 2,
+      GAME_WINDOW_HEIGHT / 2,
+      GAME_WINDOW_WIDTH,
+      GAME_WINDOW_HEIGHT,
+      0x18231d,
+      0.48,
+    ).setDepth(100).setInteractive());
+
+    const panel = document.createElement("section");
+    panel.setAttribute("aria-labelledby", "room-form-title");
+    panel.style.cssText = [
+      "box-sizing:border-box", "width:min(700px,90vw)", "padding:34px 38px 30px",
+      "border:1px solid #dce3d9", "border-radius:22px", "background:#f9faf6",
+      "box-shadow:0 18px 48px rgba(20,35,27,.2)", "color:#25352d",
+      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "line-height:1.5",
+    ].join(";");
+    panel.innerHTML = `
+      <form id="room-create-form" style="margin:0">
+        <h2 id="room-form-title" style="margin:0 0 8px;font-size:30px;text-align:center">방 만들기</h2>
+        <p style="margin:0 0 26px;color:#73786f;font-size:18px;text-align:center">방 제목과 비밀번호를 여기서 설정하세요.</p>
+        <label for="room-title" style="display:block;margin-bottom:8px;font-size:18px;font-weight:700">방 제목</label>
+        <input id="room-title" name="title" type="text" minlength="2" maxlength="24" required
+          placeholder="2~24자" autocomplete="off"
+          style="box-sizing:border-box;width:100%;height:112px;padding:0 20px;border:1px solid #cbd5ca;border-radius:14px;background:#ffffff;color:#25352d;font:inherit;font-size:22px;outline-color:#345640">
+        <label for="room-password-enabled" style="display:flex;align-items:center;gap:14px;min-height:120px;margin-top:14px;font-size:19px;font-weight:700;cursor:pointer">
+          <input id="room-password-enabled" type="checkbox" style="width:36px;height:36px;accent-color:#345640">
+          비밀번호 설정
+        </label>
+        <div id="room-password-row" hidden>
+          <label for="room-password" style="display:block;margin:0 0 8px;font-size:18px;font-weight:700">방 비밀번호</label>
+          <input id="room-password" name="password" type="password" minlength="4" maxlength="32"
+            placeholder="4자 이상" autocomplete="new-password"
+          style="box-sizing:border-box;width:100%;height:112px;padding:0 20px;border:1px solid #cbd5ca;border-radius:14px;background:#ffffff;color:#25352d;font:inherit;font-size:22px;outline-color:#345640">
+        </div>
+        <div id="room-form-message" role="status" aria-live="polite" style="min-height:32px;margin-top:12px;color:#a45f4e;font-size:17px"></div>
+        <div style="display:flex;gap:14px;margin-top:8px">
+          <button id="room-create-submit" type="submit" style="flex:1;min-height:132px;border:0;border-radius:14px;background:#345640;color:#ffffff;font:inherit;font-size:21px;font-weight:700;cursor:pointer">방 만들기</button>
+          <button id="room-create-cancel" type="button" style="flex:1;min-height:132px;border:1px solid #d8d8cf;border-radius:14px;background:#ffffff;color:#39483d;font:inherit;font-size:21px;font-weight:700;cursor:pointer">취소</button>
+        </div>
+      </form>
+    `;
+    this.keep(this.add.dom(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, panel).setOrigin(0.5).setDepth(101));
+
+    const form = panel.querySelector<HTMLFormElement>("#room-create-form")!;
+    const titleInput = panel.querySelector<HTMLInputElement>("#room-title")!;
+    const passwordEnabled = panel.querySelector<HTMLInputElement>("#room-password-enabled")!;
+    const passwordRow = panel.querySelector<HTMLDivElement>("#room-password-row")!;
+    const passwordInput = panel.querySelector<HTMLInputElement>("#room-password")!;
+    const message = panel.querySelector<HTMLDivElement>("#room-form-message")!;
+    const submitButton = panel.querySelector<HTMLButtonElement>("#room-create-submit")!;
+    passwordEnabled.addEventListener("change", () => {
+      passwordRow.hidden = !passwordEnabled.checked;
+      passwordInput.required = passwordEnabled.checked;
+      if (!passwordEnabled.checked) passwordInput.value = "";
+    });
+    panel.querySelector<HTMLButtonElement>("#room-create-cancel")!.addEventListener("click", () => {
+      playSoundEffect("ui");
       this.showOnline();
-      return;
-    }
-    const hasPassword = window.confirm("비밀번호가 있는 방으로 만들까요?");
-    let password = "";
-    if (hasPassword) {
-      const input = window.prompt("방 비밀번호를 입력해 주세요. (4자 이상)");
-      if (input === null) return;
-      password = input.trim();
-      if (password.length < 4) {
-        this.onlineMessage = "비밀번호는 4자 이상 입력해 주세요.";
-        this.showOnline();
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const title = titleInput.value.trim();
+      const password = passwordEnabled.checked ? passwordInput.value.trim() : "";
+      if (title.length < 2 || title.length > 24) {
+        message.textContent = "방 제목은 2~24자로 입력해 주세요.";
+        titleInput.focus();
         return;
       }
+      if (passwordEnabled.checked && password.length < 4) {
+        message.textContent = "비밀번호는 4자 이상 입력해 주세요.";
+        passwordInput.focus();
+        return;
+      }
+      void this.createOnlineRoom(title, password, message, submitButton);
+    });
+  }
+
+  private async createOnlineRoom(
+    title: string,
+    password: string,
+    message: HTMLElement,
+    submitButton: HTMLButtonElement,
+  ) {
+    if (!this.onlineDirectory) {
+      message.textContent = "온라인 연결 중입니다. 잠시 후 다시 시도해 주세요.";
+      return;
     }
-    this.onlineMessage = "방을 만들고 있습니다…";
-    this.showOnline();
+    message.textContent = "방을 만들고 있습니다…";
+    submitButton.disabled = true;
+    submitButton.textContent = "만드는 중…";
     try {
       const profile = await loadSignedInPlayerProfile();
       this.onlineRoom = await OnlineRoom.create(title, password, this.onlineDirectory, this.marbleAppearance, profile ?? { name: "게스트", avatar: "🦁" });
       this.showWaitingRoom();
     } catch (error) {
-      this.onlineMessage = error instanceof Error ? error.message : "방을 만들지 못했습니다.";
-      this.showOnline();
+      message.textContent = error instanceof Error ? error.message : "방을 만들지 못했습니다. 다시 시도해 주세요.";
+      submitButton.disabled = false;
+      submitButton.textContent = "다시 만들기";
     }
   }
 
