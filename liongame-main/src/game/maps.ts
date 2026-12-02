@@ -24,9 +24,9 @@ export type GameMap = {
 export const GAME_MAPS: GameMap[] = [
   {
     name: "초원",
-    backgroundColor: 0xc8edb5,
-    obstacleColor: 0x50885c,
-    obstacleHighlight: 0xa5d48a,
+    backgroundColor: 0x596d59,
+    obstacleColor: 0x39483a,
+    obstacleHighlight: 0xa9ae83,
     holes: [
       { id: 0, x: 300, y: 950 },
       { id: 1, x: 300, y: 700 },
@@ -45,9 +45,9 @@ export const GAME_MAPS: GameMap[] = [
   },
   {
     name: "돌기둥",
-    backgroundColor: 0xc9e6e7,
-    obstacleColor: 0x587c89,
-    obstacleHighlight: 0xa5cbd0,
+    backgroundColor: 0x626f6a,
+    obstacleColor: 0x394542,
+    obstacleHighlight: 0xaeb39d,
     holes: [
       { id: 0, x: 120, y: 1100 },
       { id: 1, x: 480, y: 900 },
@@ -66,9 +66,9 @@ export const GAME_MAPS: GameMap[] = [
   },
   {
     name: "협곡",
-    backgroundColor: 0xffdfa8,
-    obstacleColor: 0xc16f4c,
-    obstacleHighlight: 0xf4b276,
+    backgroundColor: 0x75634e,
+    obstacleColor: 0x514235,
+    obstacleHighlight: 0xc2a77a,
     holes: [
       { id: 0, x: 300, y: 1100 },
       { id: 1, x: 150, y: 870 },

@@ -1,13 +1,13 @@
 import { ANIMAL_MARBLE_OPTIONS, type MarbleAppearance } from "./settings";
 
 const ANIMAL_COLORS: Record<string, { light: string; base: string; shadow: string }> = {
-  lion: { light: "#fff1b8", base: "#f3aa43", shadow: "#a85b32" },
-  cat: { light: "#ffe0ad", base: "#e98d59", shadow: "#9f4b45" },
-  dog: { light: "#f8ddb4", base: "#bf9467", shadow: "#725143" },
-  rabbit: { light: "#fff0f4", base: "#f1b8c7", shadow: "#a95778" },
-  fox: { light: "#ffe2a8", base: "#ea744b", shadow: "#9e3c35" },
-  panda: { light: "#ffffff", base: "#c5e8e2", shadow: "#6d9794" },
-  bear: { light: "#f4ddba", base: "#b77b54", shadow: "#704632" },
+  lion: { light: "#f8e8b8", base: "#c39a52", shadow: "#6d4931" },
+  cat: { light: "#f4dfc5", base: "#b97858", shadow: "#603f3b" },
+  dog: { light: "#eadbc2", base: "#967657", shadow: "#4c4038" },
+  rabbit: { light: "#f4e8e7", base: "#c58e9b", shadow: "#6c4658" },
+  fox: { light: "#f3dfb8", base: "#bd694b", shadow: "#693c34" },
+  panda: { light: "#f2f2e9", base: "#91b7aa", shadow: "#405c57" },
+  bear: { light: "#edddc4", base: "#956c50", shadow: "#4e382f" },
 };
 
 export function createMarbleArtwork(
@@ -26,6 +26,10 @@ export function createMarbleArtwork(
     ? appearance.animal
     : "lion";
   const colors = ANIMAL_COLORS[animal] ?? ANIMAL_COLORS.lion;
+  context.fillStyle = "rgba(5,10,8,0.34)";
+  context.beginPath();
+  context.ellipse(49, 82, 31, 8, 0, 0, Math.PI * 2);
+  context.fill();
   const gradient = context.createRadialGradient(31, 25, 3, 48, 50, 48);
   gradient.addColorStop(0, colors.light);
   gradient.addColorStop(0.28, colors.base);
@@ -47,7 +51,7 @@ export function createMarbleArtwork(
     const sourceX = (sourceWidth - squareSize) / 2;
     const sourceY = (sourceHeight - squareSize) / 2;
     context.drawImage(customImage, sourceX, sourceY, squareSize, squareSize, 9, 9, 78, 78);
-    context.fillStyle = "rgba(20,34,48,0.08)";
+    context.fillStyle = "rgba(20,34,34,0.08)";
     context.fillRect(8, 8, 80, 80);
   } else {
     const selected = ANIMAL_MARBLE_OPTIONS.find(({ id }) => id === animal) ?? ANIMAL_MARBLE_OPTIONS[0];
@@ -63,25 +67,30 @@ export function createMarbleArtwork(
     context.shadowOffsetY = 0;
   }
   const shade = context.createLinearGradient(0, 50, 0, 91);
-  shade.addColorStop(0, "rgba(20,37,49,0)");
-  shade.addColorStop(1, "rgba(20,37,49,0.22)");
+  shade.addColorStop(0, "rgba(20,37,36,0)");
+  shade.addColorStop(1, "rgba(20,37,36,0.24)");
   context.fillStyle = shade;
   context.fillRect(8, 8, 80, 80);
   context.restore();
 
-  context.fillStyle = "rgba(255,255,255,0.38)";
+  context.fillStyle = "rgba(255,255,255,0.24)";
   context.beginPath();
   context.ellipse(32, 22, 14, 6, -0.55, 0, Math.PI * 2);
   context.fill();
-  context.lineWidth = isLion ? 6 : 2;
-  context.strokeStyle = isLion ? "#ef655f" : "rgba(255,255,255,0.76)";
+  context.lineWidth = isLion ? 5 : 2;
+  context.strokeStyle = isLion ? "#d9c36c" : "rgba(239,238,218,0.62)";
   context.beginPath();
   context.arc(48, 48, isLion ? 43 : 44, 0, Math.PI * 2);
   context.stroke();
+  context.strokeStyle = "rgba(250,249,232,0.34)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.arc(48, 48, 38, Math.PI * 1.1, Math.PI * 1.9);
+  context.stroke();
 
   if (isLion) {
-    context.fillStyle = "#ffe09a";
-    context.strokeStyle = "#b64b49";
+    context.fillStyle = "#e5d47d";
+    context.strokeStyle = "#5a4839";
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(63, 12);
