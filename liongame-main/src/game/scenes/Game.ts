@@ -9,6 +9,7 @@ import {
 } from "../../constants";
 import { clearSavedProgress, System } from "../../system";
 import type { AiDifficulty } from "../ai";
+import type { ObstacleMaterial } from "../maps";
 import { OnlineRoom, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
@@ -125,6 +126,7 @@ export class Game extends Scene {
     this.add.rectangle(boardX - 10, boardY - 10, GAME_WIDTH + 20, GAME_HEIGHT + 20, 0xe8e9e1)
       .setOrigin(0).setStrokeStyle(1, 0xd3d8ce, 1);
     this.createMarbleTextures();
+    this.createObstacleTextures();
     const board = this.add.container(boardX, boardY);
     const background = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x596d59)
@@ -329,7 +331,7 @@ export class Game extends Scene {
               terrain.lineStyle(1, 0xffffff, 0.13);
               terrain.lineBetween(x + 6, y + obstacle.height - 2, x + obstacle.width - 6, y + obstacle.height - 2);
               const horizontal = obstacle.width >= obstacle.height;
-              const block = this.add.image(obstacle.x, obstacle.y, "kenney-block")
+              const block = this.add.image(obstacle.x, obstacle.y, `obstacle-${args.map.obstacleMaterial}`)
                 .setDisplaySize(horizontal ? obstacle.height : obstacle.width, horizontal ? obstacle.width : obstacle.height)
                 .setRotation(horizontal ? Math.PI / 2 : 0)
                 .setDepth(-40);
@@ -926,6 +928,50 @@ export class Game extends Scene {
         texture.refresh();
       });
     });
+  }
+
+  private createObstacleTextures() {
+    const source = this.textures.get("kenney-block").getSourceImage() as HTMLImageElement;
+    const palettes: Record<ObstacleMaterial, { shadow: string; base: string; highlight: string }> = {
+      moss: { shadow: "#34402d", base: "#788957", highlight: "#ced5a0" },
+      stone: { shadow: "#39413f", base: "#7f8b83", highlight: "#d8d9cd" },
+      sandstone: { shadow: "#55402f", base: "#b0834d", highlight: "#ead09a" },
+    };
+
+    (Object.keys(palettes) as ObstacleMaterial[]).forEach((material) => {
+      const key = `obstacle-${material}`;
+      if (this.textures.exists(key)) return;
+      const texture = this.textures.createCanvas(key, source.width, source.height);
+      if (!texture) return;
+      const context = texture.getContext();
+      context.drawImage(source, 0, 0);
+      const image = context.getImageData(0, 0, source.width, source.height);
+      const { data } = image;
+      const palette = palettes[material];
+      const shadow = this.hexRgb(palette.shadow);
+      const base = this.hexRgb(palette.base);
+      const highlight = this.hexRgb(palette.highlight);
+
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        const brightness = (data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722) / 255;
+        const shade = Math.max(0, Math.min(1, (brightness - 0.08) / 0.72));
+        const colorA = shade < 0.58 ? shadow : base;
+        const colorB = shade < 0.58 ? base : highlight;
+        const amount = shade < 0.58 ? shade / 0.58 : (shade - 0.58) / 0.42;
+        data[i] = Math.round(colorA[0] + (colorB[0] - colorA[0]) * amount);
+        data[i + 1] = Math.round(colorA[1] + (colorB[1] - colorA[1]) * amount);
+        data[i + 2] = Math.round(colorA[2] + (colorB[2] - colorA[2]) * amount);
+      }
+
+      context.putImageData(image, 0, 0);
+      texture.refresh();
+    });
+  }
+
+  private hexRgb(value: string): [number, number, number] {
+    const color = Number.parseInt(value.slice(1), 16);
+    return [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
   }
 
 }

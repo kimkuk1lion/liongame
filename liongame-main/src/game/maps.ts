@@ -12,11 +12,14 @@ export type MapObstacle = {
   height: number;
 };
 
+export type ObstacleMaterial = "moss" | "stone" | "sandstone";
+
 export type GameMap = {
   name: string;
   backgroundColor: number;
   obstacleColor: number;
   obstacleHighlight: number;
+  obstacleMaterial: ObstacleMaterial;
   holes: Hole[];
   obstacles: MapObstacle[];
 };
@@ -25,8 +28,9 @@ export const GAME_MAPS: GameMap[] = [
   {
     name: "초원",
     backgroundColor: 0x596d59,
-    obstacleColor: 0x39483a,
-    obstacleHighlight: 0xa9ae83,
+    obstacleColor: 0x66784f,
+    obstacleHighlight: 0xc0c792,
+    obstacleMaterial: "moss",
     holes: [
       { id: 0, x: 300, y: 950 },
       { id: 1, x: 300, y: 700 },
@@ -46,8 +50,9 @@ export const GAME_MAPS: GameMap[] = [
   {
     name: "돌기둥",
     backgroundColor: 0x626f6a,
-    obstacleColor: 0x394542,
-    obstacleHighlight: 0xaeb39d,
+    obstacleColor: 0x697873,
+    obstacleHighlight: 0xc6ccc0,
+    obstacleMaterial: "stone",
     holes: [
       { id: 0, x: 120, y: 1100 },
       { id: 1, x: 480, y: 900 },
@@ -67,8 +72,9 @@ export const GAME_MAPS: GameMap[] = [
   {
     name: "협곡",
     backgroundColor: 0x75634e,
-    obstacleColor: 0x514235,
-    obstacleHighlight: 0xc2a77a,
+    obstacleColor: 0x9b7543,
+    obstacleHighlight: 0xe0c084,
+    obstacleMaterial: "sandstone",
     holes: [
       { id: 0, x: 300, y: 1100 },
       { id: 1, x: 150, y: 870 },
