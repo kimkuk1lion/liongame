@@ -12,6 +12,10 @@ export type MapObstacle = {
   y: number;
   width: number;
   height: number;
+  kind?: "fixed" | "corner" | "rotating";
+  variant?: "small" | "square" | "large" | "narrow";
+  rotation?: number;
+  rotationSpeed?: number;
 };
 
 export type ObstacleMaterial = "moss" | "stone" | "sandstone";

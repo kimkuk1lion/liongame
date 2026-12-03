@@ -1259,6 +1259,7 @@ export class Lobby extends Scene {
         if (players.length < 2 || players.length > 4) return;
         const info: OnlineStartInfo = {
           mapIndex: this.selectedMap,
+          obstacleSeed: (Math.random() * 0xffffffff) >>> 0,
           obstaclesEnabled: this.obstaclesEnabled,
           playerIds: players.map((player) => player.playerId),
           playerAppearances: players.map((player) => player.appearance),
@@ -1291,6 +1292,7 @@ export class Lobby extends Scene {
     ) return;
     this.scene.start("Game", {
       initialMapIndex: info.mapIndex,
+      obstacleSeed: info.obstacleSeed,
       initialPlayerCount: info.playerIds.length,
       obstaclesEnabled: info.obstaclesEnabled,
       onlineRoom: room,

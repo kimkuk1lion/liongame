@@ -4,6 +4,7 @@ import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "./constants";
 import type { SoundEffect } from "./game/audio";
 import { GAME_MAPS, type GameMap, type Hole } from "./game/maps";
 import { GAME_ITEM_SPAWNS, type GameItemPickup, type GameItemType } from "./game/items";
+import { createObstacleLayout } from "./game/obstacleLayout";
 
 type RenderArgs = {
   turn: number;
@@ -25,7 +26,7 @@ export type SavedMarble = Pick<
 >;
 
 type SavedProgress = {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   mapIndex: number;
   turn: number;
   hasStarted: boolean;
@@ -34,6 +35,8 @@ type SavedProgress = {
   playerItems?: GameItemType[][];
   stabilityLensOwners?: boolean[];
   installedObstacles?: GameMap["obstacles"];
+  obstacleSeed?: number;
+  mapObstacles?: GameMap["obstacles"];
 };
 
 export type GameSnapshot = {
@@ -47,6 +50,8 @@ export type GameSnapshot = {
   playerItems?: GameItemType[][];
   stabilityLensOwners?: boolean[];
   installedObstacles?: GameMap["obstacles"];
+  obstacleSeed?: number;
+  mapObstacles?: GameMap["obstacles"];
 };
 
 export type SystemOptions = {
@@ -56,6 +61,7 @@ export type SystemOptions = {
   obstaclesEnabled?: boolean;
   persistProgress?: boolean;
   onSoundEffect?: (effect: SoundEffect) => void;
+  obstacleSeed?: number;
 };
 
 type RenderFunction = (args: RenderArgs) => void;
@@ -86,6 +92,8 @@ export class System {
   private playerItems: GameItemType[][] = [];
   private stabilityLensOwners: boolean[] = [];
   private installedObstacles: GameMap["obstacles"] = [];
+  private obstacleSeed: number;
+  private mapObstacles: GameMap["obstacles"] = [];
 
   constructor(
     private marbleCount: number,
@@ -95,10 +103,12 @@ export class System {
     this.onSoundEffect = options.onSoundEffect;
     this.obstaclesEnabled = options.obstaclesEnabled ?? true;
     this.persistProgress = options.persistProgress ?? true;
+    this.obstacleSeed = options.obstacleSeed ?? randomSeed();
     const initialMapIndex = options.initialMapIndex ?? 0;
     if (Number.isInteger(initialMapIndex) && initialMapIndex >= 0 && initialMapIndex < GAME_MAPS.length) {
       this.mapIndex = initialMapIndex;
     }
+    this.mapObstacles = createObstacleLayout(GAME_MAPS[this.mapIndex], this.obstacleSeed);
     this.marbles = [];
     this.itemPickups = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
       .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit")
@@ -165,6 +175,8 @@ export class System {
       return false;
     }
     this.mapIndex = mapIndex;
+    this.obstacleSeed = randomSeed();
+    this.mapObstacles = createObstacleLayout(GAME_MAPS[this.mapIndex], this.obstacleSeed);
     this.itemPickups = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
       .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit")
       .map((pickup) => ({ ...pickup, collected: false }));
@@ -207,6 +219,9 @@ export class System {
       if (this.stopped) {
         return;
       }
+      this.mapObstacles.forEach((obstacle) => {
+        if (obstacle.kind === "rotating") obstacle.rotation = (obstacle.rotation ?? 0) + (obstacle.rotationSpeed ?? 0);
+      });
       const obstacles = this.obstaclesEnabled ? [...this.currentMap.obstacles, ...this.installedObstacles] : [];
       const isMoving = marble.step(obstacles, () => this.onSoundEffect?.("bounce"), usedItem === "phase-shot");
       this.collectItems(marble);
@@ -382,6 +397,10 @@ export class System {
     }
 
     this.mapIndex = saved.mapIndex;
+    this.obstacleSeed = saved.obstacleSeed ?? 0;
+    this.mapObstacles = saved.mapObstacles?.map((obstacle) => ({ ...obstacle }))
+      ?? (saved.version <= 3 ? GAME_MAPS[this.mapIndex].obstacles.map((obstacle) => ({ ...obstacle }))
+        : createObstacleLayout(GAME_MAPS[this.mapIndex], this.obstacleSeed));
     this.turn = saved.turn;
     this.hasStarted = saved.hasStarted;
     saved.marbles.forEach((savedMarble, i) => {
@@ -397,7 +416,9 @@ export class System {
     if (!this.persistProgress) return;
     try {
       const saved: SavedProgress = {
-        version: 3,
+        version: 4,
+        obstacleSeed: this.obstacleSeed,
+        mapObstacles: this.mapObstacles.map((obstacle) => ({ ...obstacle })),
         mapIndex: this.mapIndex,
         turn: this.turn,
         hasStarted: this.hasStarted,
@@ -437,7 +458,7 @@ export class System {
   }
 
   private get currentMap() {
-    return GAME_MAPS[this.mapIndex];
+    return { ...GAME_MAPS[this.mapIndex], obstacles: this.mapObstacles };
   }
 
   render() {
@@ -470,6 +491,8 @@ export class System {
       playerItems: this.playerItems.map((items) => [...items]),
       stabilityLensOwners: [...this.stabilityLensOwners],
       installedObstacles: this.installedObstacles.map((obstacle) => ({ ...obstacle })),
+      obstacleSeed: this.obstacleSeed,
+      mapObstacles: this.mapObstacles.map((obstacle) => ({ ...obstacle })),
     };
   }
 
@@ -487,6 +510,8 @@ export class System {
     }
     this.turn = snapshot.turn;
     this.mapIndex = snapshot.mapIndex;
+    if (snapshot.mapObstacles) this.mapObstacles = snapshot.mapObstacles.map((obstacle) => ({ ...obstacle }));
+    if (snapshot.obstacleSeed !== undefined) this.obstacleSeed = snapshot.obstacleSeed;
     this.hasStarted = snapshot.hasStarted;
     this.obstaclesEnabled = snapshot.obstaclesEnabled;
     this.state = snapshot.state;
@@ -514,6 +539,10 @@ export function clearSavedProgress() {
   } catch {
     // Keep the game usable when browser storage is unavailable.
   }
+}
+
+function randomSeed() {
+  return (Math.random() * 0xffffffff) >>> 0;
 }
 
 function readSavedProgress(marbleCount: number) {
@@ -567,7 +596,7 @@ function isSavedProgress(value: unknown): value is SavedProgress {
 
   const saved = value as Partial<SavedProgress>;
   return (
-    (saved.version === 1 || saved.version === 2 || saved.version === 3) &&
+    (saved.version === 1 || saved.version === 2 || saved.version === 3 || saved.version === 4) &&
     Number.isInteger(saved.mapIndex) &&
     Number.isInteger(saved.turn) &&
     typeof saved.hasStarted === "boolean" &&

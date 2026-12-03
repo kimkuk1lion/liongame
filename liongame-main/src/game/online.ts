@@ -15,6 +15,7 @@ export type OnlinePlayer = {
 
 export type OnlineStartInfo = {
   mapIndex: number;
+  obstacleSeed: number;
   obstaclesEnabled: boolean;
   playerIds: string[];
   playerAppearances: MarbleAppearance[];
@@ -32,6 +33,7 @@ export type OnlineShot = {
 
 export type OnlineRestartInfo = {
   initialMapIndex: number;
+  obstacleSeed: number;
   initialScores?: number[];
 };
 

@@ -26,6 +26,7 @@ type GameLaunchData = {
   initialPlayerCount?: number;
   resumeSavedGame?: boolean;
   initialScores?: number[];
+  obstacleSeed?: number;
   obstaclesEnabled?: boolean;
   onlineRoom?: OnlineRoom;
   onlinePlayerIds?: string[];
@@ -40,6 +41,7 @@ export class Game extends Scene {
   private initialPlayerCount = 4;
   private resumeSavedGame = false;
   private initialScores: number[] | undefined;
+  private obstacleSeed: number | undefined;
   private manuallyEnded = false;
   private devEndQKey?: Phaser.Input.Keyboard.Key;
   private devEndWKey?: Phaser.Input.Keyboard.Key;
@@ -66,6 +68,7 @@ export class Game extends Scene {
     this.initialPlayerCount = Math.max(2, Math.min(4, Math.floor(data.initialPlayerCount ?? 4)));
     this.resumeSavedGame = data.resumeSavedGame ?? false;
     this.initialScores = data.initialScores;
+    this.obstacleSeed = data.obstacleSeed;
     this.onlineRoom = data.onlineRoom ?? null;
     this.onlinePlayerIds = data.onlinePlayerIds ?? [];
     this.onlinePlayerProfiles = data.onlinePlayerProfiles ?? [];
@@ -116,6 +119,13 @@ export class Game extends Scene {
     this.load.image("kenney-ball-blue", "kenney/ball_blue.png");
     this.load.image("kenney-ball-red", "kenney/ball_red.png");
     this.load.image("kenney-block", "kenney/block_narrow.png");
+    this.load.image("kenney-block-small", "kenney/block_small.png");
+    this.load.image("kenney-block-square", "kenney/block_square.png");
+    this.load.image("kenney-block-large", "kenney/block_large.png");
+    this.load.image("kenney-corner-square", "kenney/block_corner.png");
+    this.load.image("kenney-corner-large", "kenney/block_corner_large.png");
+    this.load.image("kenney-rotate-narrow", "kenney/block_rotate_narrow.png");
+    this.load.image("kenney-rotate-large", "kenney/block_rotate_large.png");
     this.load.image("game-background-grass", "kenney/background_grass.png");
     this.load.image("game-background-stone", "kenney/background_stone.png");
     this.load.image("game-background-sandstone", "kenney/background_sandstone.png");
@@ -324,6 +334,7 @@ export class Game extends Scene {
     const obstacleImages: Phaser.GameObjects.Image[] = [];
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
     const installedObstacleImages: Phaser.GameObjects.Image[] = [];
+    let renderedObstacleSignature = "";
     const pickupVisuals = new Map<string, { base: Phaser.GameObjects.Arc; icon: Phaser.GameObjects.Text; label: Phaser.GameObjects.Text }>();
     let renderedInstalledObstacleCount = 0;
     let phaseThroughMarbleIndex: number | null = null;
@@ -406,7 +417,8 @@ export class Game extends Scene {
           renderedInstalledObstacleCount = args.installedObstacles.length;
         }
 
-        if (renderedMapIndex !== args.mapIndex) {
+        const obstacleSignature = args.map.obstacles.map((obstacle) => `${obstacle.id}:${obstacle.x.toFixed(1)}:${obstacle.y.toFixed(1)}:${obstacle.width.toFixed(1)}:${obstacle.height.toFixed(1)}:${obstacle.kind}`).join("|");
+        if (renderedMapIndex !== args.mapIndex || renderedObstacleSignature !== obstacleSignature) {
           background.setTexture(args.map.obstacleMaterial === "moss" ? "game-background-grass"
             : args.map.obstacleMaterial === "stone" ? "game-background-stone" : "game-background-sandstone");
           terrain.clear();
@@ -418,10 +430,10 @@ export class Game extends Scene {
               const y = obstacle.y - obstacle.height / 2;
               terrain.fillStyle(0x17231d, 0.28);
               terrain.fillRoundedRect(x + 2, y + 5, obstacle.width, obstacle.height, 5);
-              const horizontal = obstacle.width >= obstacle.height;
-              const block = this.add.image(obstacle.x, obstacle.y, `obstacle-${args.map.obstacleMaterial}`)
-                .setDisplaySize(horizontal ? obstacle.height : obstacle.width, horizontal ? obstacle.width : obstacle.height)
-                .setRotation(horizontal ? Math.PI / 2 : 0)
+              const block = this.add.image(obstacle.x, obstacle.y, obstacleTextureKey(obstacle.kind, obstacle.variant))
+                .setDisplaySize(obstacle.width, obstacle.height)
+                .setRotation(obstacle.rotation ?? 0)
+                .setTint(obstacle.kind === "rotating" ? 0xffffff : obstacleTint(args.map.obstacleMaterial))
                 .setDepth(-40);
               obstacleImages.push(block);
             });
@@ -438,7 +450,9 @@ export class Game extends Scene {
             holeImages[i].setPosition(hole.x, hole.y);
           });
           renderedMapIndex = args.mapIndex;
+          renderedObstacleSignature = obstacleSignature;
         }
+        args.map.obstacles.forEach((obstacle, index) => obstacleImages[index]?.setRotation(obstacle.rotation ?? 0));
 
         if (this.onlineRoom && this.onlineLocalShotPending && previousState === "moving" && args.state !== "moving") {
           this.onlineLocalShotPending = false;
@@ -533,6 +547,7 @@ export class Game extends Scene {
         obstaclesEnabled: this.onlineRoom ? this.onlineObstaclesEnabled : loadObstaclesEnabled(),
         persistProgress: !this.onlineRoom && this.computerPlayerIds.length === 0,
         onSoundEffect: playSoundEffect,
+        obstacleSeed: this.obstacleSeed,
       },
     );
     if (this.onlineRoom) {
@@ -602,12 +617,13 @@ export class Game extends Scene {
       system.endGame();
       if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
     };
-    const restartOnlineGame = (initialMapIndex: number, initialScores?: number[]) => {
+    const restartOnlineGame = (initialMapIndex: number, initialScores?: number[], obstacleSeed?: number) => {
       system.stop();
       this.scene.restart({
         initialMapIndex,
         initialPlayerCount: this.initialPlayerCount,
         initialScores,
+        obstacleSeed,
         obstaclesEnabled: this.onlineRoom ? this.onlineObstaclesEnabled : undefined,
         onlineRoom: this.onlineRoom ?? undefined,
         onlinePlayerIds: this.onlinePlayerIds,
@@ -618,16 +634,16 @@ export class Game extends Scene {
       });
     };
     this.onlineRoom?.onGameRestarted((info: OnlineRestartInfo) => {
-      restartOnlineGame(info.initialMapIndex, info.initialScores);
+      restartOnlineGame(info.initialMapIndex, info.initialScores, info.obstacleSeed);
     });
     const restartWithScoreChoice = (keepScores: boolean) => {
       if (this.onlineRoom && !this.onlineRoom.isHost) return;
       playSoundEffect("ui");
       const scores = keepScores ? system.getScores() : undefined;
       if (this.onlineRoom) {
-        const info = { initialMapIndex: this.initialMapIndex, initialScores: scores };
+        const info = { initialMapIndex: this.initialMapIndex, initialScores: scores, obstacleSeed: randomObstacleSeed() };
         void this.onlineRoom.restartGame(info).then((sent) => {
-          if (sent) restartOnlineGame(info.initialMapIndex, info.initialScores);
+          if (sent) restartOnlineGame(info.initialMapIndex, info.initialScores, info.obstacleSeed);
         });
       } else {
         system.stop();
@@ -1259,4 +1275,23 @@ function playerBoxBackgroundTextureKey(playerIndex: number, dataUrl: string) {
     hash = Math.imul(hash ^ dataUrl.charCodeAt(index), 16777619);
   }
   return `player-box-background-image-${playerIndex}-${(hash >>> 0).toString(36)}`;
+}
+
+function obstacleTextureKey(kind: "fixed" | "corner" | "rotating" | undefined, variant: "small" | "square" | "large" | "narrow" | undefined) {
+  if (kind === "corner") return variant === "large" ? "kenney-corner-large" : "kenney-corner-square";
+  if (kind === "rotating") return variant === "large" ? "kenney-rotate-large" : "kenney-rotate-narrow";
+  if (variant === "small") return "kenney-block-small";
+  if (variant === "square") return "kenney-block-square";
+  if (variant === "large") return "kenney-block-large";
+  return "kenney-block";
+}
+
+function obstacleTint(material: ObstacleMaterial) {
+  if (material === "stone") return 0x9dccdf;
+  if (material === "sandstone") return 0xf2d39a;
+  return 0xb4d5a8;
+}
+
+function randomObstacleSeed() {
+  return (Math.random() * 0xffffffff) >>> 0;
 }

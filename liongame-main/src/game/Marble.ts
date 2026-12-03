@@ -95,27 +95,65 @@ export class Marble {
   private bounceAtObstacles(obstacles: readonly MapObstacle[]) {
     let bounced = false;
     for (const obstacle of obstacles) {
-      const overlapX = obstacle.width / 2 + RADIUS - Math.abs(this.x - obstacle.x);
-      const overlapY = obstacle.height / 2 + RADIUS - Math.abs(this.y - obstacle.y);
-      if (overlapX <= 0 || overlapY <= 0) {
-        continue;
-      }
-
-      if (overlapX < overlapY) {
-        const side = Math.sign(this.x - obstacle.x) || -Math.sign(this.velocityX) || 1;
-        this.x = obstacle.x + side * (obstacle.width / 2 + RADIUS);
-        if (this.velocityX * side < 0) {
-          this.velocityX *= -1;
-        }
-      } else {
-        const side = Math.sign(this.y - obstacle.y) || -Math.sign(this.velocityY) || 1;
-        this.y = obstacle.y + side * (obstacle.height / 2 + RADIUS);
-        if (this.velocityY * side < 0) {
-          this.velocityY *= -1;
-        }
+      const angle = obstacle.rotation ?? 0;
+      const localVertices = obstacle.kind === "corner"
+        ? [[-obstacle.width / 2, -obstacle.height / 2], [-obstacle.width / 2, obstacle.height / 2], [obstacle.width / 2, obstacle.height / 2]]
+        : [[-obstacle.width / 2, -obstacle.height / 2], [obstacle.width / 2, -obstacle.height / 2], [obstacle.width / 2, obstacle.height / 2], [-obstacle.width / 2, obstacle.height / 2]];
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const vertices = localVertices.map(([x, y]) => ({
+        x: obstacle.x + x * cos - y * sin,
+        y: obstacle.y + x * sin + y * cos,
+      }));
+      const resolution = circlePolygonOverlap(this.x, this.y, RADIUS, vertices);
+      if (!resolution) continue;
+      this.x += resolution.x * resolution.depth;
+      this.y += resolution.y * resolution.depth;
+      const normalSpeed = this.velocityX * resolution.x + this.velocityY * resolution.y;
+      if (normalSpeed < 0) {
+        this.velocityX -= 2 * normalSpeed * resolution.x;
+        this.velocityY -= 2 * normalSpeed * resolution.y;
       }
       bounced = true;
     }
     return bounced;
   }
+}
+
+function circlePolygonOverlap(x: number, y: number, radius: number, vertices: Array<{ x: number; y: number }>) {
+  const center = { x, y };
+  const centroid = vertices.reduce((sum, point) => ({ x: sum.x + point.x / vertices.length, y: sum.y + point.y / vertices.length }), { x: 0, y: 0 });
+  const axes: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < vertices.length; i += 1) {
+    const first = vertices[i];
+    const second = vertices[(i + 1) % vertices.length];
+    const dx = second.x - first.x;
+    const dy = second.y - first.y;
+    const length = Math.hypot(dx, dy) || 1;
+    axes.push({ x: -dy / length, y: dx / length });
+  }
+  const nearest = vertices.reduce((best, point) => Math.hypot(point.x - x, point.y - y) < Math.hypot(best.x - x, best.y - y) ? point : best, vertices[0]);
+  const nearestDx = nearest.x - x;
+  const nearestDy = nearest.y - y;
+  const nearestLength = Math.hypot(nearestDx, nearestDy);
+  if (nearestLength > 0) axes.push({ x: nearestDx / nearestLength, y: nearestDy / nearestLength });
+
+  let minDepth = Number.POSITIVE_INFINITY;
+  let minAxis = axes[0];
+  for (const axis of axes) {
+    const projections = vertices.map((point) => point.x * axis.x + point.y * axis.y);
+    const min = Math.min(...projections);
+    const max = Math.max(...projections);
+    const circleCenter = center.x * axis.x + center.y * axis.y;
+    const overlap = Math.min(max, circleCenter + radius) - Math.max(min, circleCenter - radius);
+    if (overlap <= 0) return null;
+    if (overlap < minDepth) {
+      minDepth = overlap;
+      minAxis = axis;
+    }
+  }
+  if ((center.x - centroid.x) * minAxis.x + (center.y - centroid.y) * minAxis.y < 0) {
+    minAxis = { x: -minAxis.x, y: -minAxis.y };
+  }
+  return { x: minAxis.x, y: minAxis.y, depth: minDepth };
 }
