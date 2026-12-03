@@ -40,19 +40,18 @@ export function createMarbleArtwork(
   context.fill();
 
   context.save();
+  const isCustomArtwork = appearance.kind === "custom" && Boolean(customImage);
   context.beginPath();
-  context.arc(48, 48, 39, 0, Math.PI * 2);
+  context.arc(48, 48, isCustomArtwork ? 45 : 39, 0, Math.PI * 2);
   context.clip();
-  if (appearance.kind === "custom" && customImage) {
+  if (isCustomArtwork && customImage) {
     const source = customImage as HTMLImageElement;
     const sourceWidth = source.naturalWidth || (customImage as HTMLCanvasElement).width || 1;
     const sourceHeight = source.naturalHeight || (customImage as HTMLCanvasElement).height || 1;
     const squareSize = Math.min(sourceWidth, sourceHeight);
     const sourceX = (sourceWidth - squareSize) / 2;
     const sourceY = (sourceHeight - squareSize) / 2;
-    context.drawImage(customImage, sourceX, sourceY, squareSize, squareSize, 9, 9, 78, 78);
-    context.fillStyle = "rgba(20,34,34,0.08)";
-    context.fillRect(8, 8, 80, 80);
+    context.drawImage(customImage, sourceX, sourceY, squareSize, squareSize, 0, 0, 96, 96);
   } else {
     const selected = ANIMAL_MARBLE_OPTIONS.find(({ id }) => id === animal) ?? ANIMAL_MARBLE_OPTIONS[0];
     context.font = "62px 'Segoe UI Emoji','Apple Color Emoji',sans-serif";
@@ -68,9 +67,9 @@ export function createMarbleArtwork(
   }
   const shade = context.createLinearGradient(0, 50, 0, 91);
   shade.addColorStop(0, "rgba(20,37,36,0)");
-  shade.addColorStop(1, "rgba(20,37,36,0.24)");
+  shade.addColorStop(1, isCustomArtwork ? "rgba(20,37,36,0.06)" : "rgba(20,37,36,0.24)");
   context.fillStyle = shade;
-  context.fillRect(8, 8, 80, 80);
+  context.fillRect(0, 0, 96, 96);
   context.restore();
 
   context.fillStyle = "rgba(255,255,255,0.24)";

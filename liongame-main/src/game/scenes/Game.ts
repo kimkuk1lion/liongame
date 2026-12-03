@@ -13,7 +13,7 @@ import type { AiDifficulty } from "../ai";
 import type { ObstacleMaterial } from "../maps";
 import { OnlineRoom, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
-import { loadMarbleAppearance, loadObstaclesEnabled, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
+import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { recordAccountGame } from "../records";
@@ -46,6 +46,7 @@ export class Game extends Scene {
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
   private onlinePlayerProfiles: PlayerProfile[] = [];
+  private playerBoxImages: Array<string | undefined> = [];
   private onlineLocalShotPending = false;
   private onlineObstaclesEnabled = true;
   private computerPlayerIds: number[] = [];
@@ -65,6 +66,9 @@ export class Game extends Scene {
     this.onlineRoom = data.onlineRoom ?? null;
     this.onlinePlayerIds = data.onlinePlayerIds ?? [];
     this.onlinePlayerProfiles = data.onlinePlayerProfiles ?? [];
+    this.playerBoxImages = this.onlinePlayerProfiles.length > 0
+      ? this.onlinePlayerProfiles.map((profile) => profile.boxImage)
+      : [loadPlayerBoxImage() ?? undefined];
     this.onlineLocalShotPending = false;
     this.onlineObstaclesEnabled = data.obstaclesEnabled ?? true;
     this.computerPlayerIds = data.computerPlayerIds ?? [];
@@ -118,6 +122,11 @@ export class Game extends Scene {
       if (appearance.kind !== "custom") return;
       const key = `uploaded-marble-${marbleAppearanceTextureId(appearance)}`;
       if (!this.textures.exists(key)) this.load.image(key, appearance.dataUrl);
+    });
+    this.playerBoxImages.forEach((image, index) => {
+      if (!image) return;
+      const key = playerBoxImageTextureKey(index, image);
+      if (image && !this.textures.exists(key)) this.load.image(key, image);
     });
   }
 
@@ -178,21 +187,38 @@ export class Game extends Scene {
         left + scorecardWidth / 2, scorecardY, scorecardTexture, undefined,
         scorecardWidth, scorecardHeight, 16, 16, 16, 16,
       ).setDepth(5));
+      const profile = this.onlinePlayerProfiles[i];
+      const profileImageKey = this.playerBoxImages[i]
+        ? playerBoxImageTextureKey(i, this.playerBoxImages[i]!)
+        : "";
+      this.add.circle(left + 32, scorecardY, 23, 0xffffff, 0.92)
+        .setStrokeStyle(2, 0xffffff, 0.9)
+        .setDepth(6);
+      if (this.playerBoxImages[i] && this.textures.exists(profileImageKey)) {
+        this.add.image(left + 32, scorecardY, profileImageKey)
+          .setDisplaySize(40, 40)
+          .setDepth(7);
+      } else {
+        const defaultAvatars = ["🦁", "🐱", "🐶", "🐰"];
+        addGameText(this, left + 32, scorecardY, profile?.avatar ?? defaultAvatars[i], {
+          fontSize: 29,
+        }).setOrigin(0.5).setDepth(7);
+      }
       const aiNumber = this.computerPlayerIds.indexOf(i) + 1;
       const playerName = this.onlineRoom && this.onlinePlayerProfiles[i]
         ? `${this.onlinePlayerProfiles[i].avatar} ${this.onlinePlayerProfiles[i].name === "플레이어" ? `플레이어 ${i + 1}` : this.onlinePlayerProfiles[i].name.slice(0, 10)}`
         : this.computerPlayerIds.length === 0
         ? `플레이어 ${i + 1}`
         : i === 0 ? "나" : `컴퓨터 ${aiNumber}`;
-      scorecardNames.push(fitGameText(addGameText(this, left + 15, scorecardY - 18, playerName, {
-        color: "#39483d", fontSize: 14, fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 98, 28));
-      scorecardScores.push(fitGameText(addGameText(this, left + 15, scorecardY + 19, "0점", {
+      scorecardNames.push(fitGameText(addGameText(this, left + 60, scorecardY - 17, playerName, {
+        color: "#39483d", fontSize: 13, fontStyle: "bold",
+      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 126, 25));
+      scorecardScores.push(fitGameText(addGameText(this, left + 60, scorecardY + 17, "0점", {
         color: "#25352d", fontSize: 23, fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 30, 34));
-      scorecardStatuses.push(fitGameText(addGameText(this, left + scorecardWidth - 12, scorecardY - 18, "대기", {
+      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 74, 34));
+      scorecardStatuses.push(fitGameText(addGameText(this, left + scorecardWidth - 10, scorecardY - 17, "대기", {
         color: "#73786f", fontSize: 12, fontStyle: "bold",
-      }).setOrigin(1, 0.5).setDepth(6), 64, 26));
+      }).setOrigin(1, 0.5).setDepth(6), 48, 25));
     }
     const turnMarker = this.add.graphics().setDepth(3);
     const targetHoleMarker = this.add.graphics().setDepth(2);
@@ -384,13 +410,13 @@ export class Game extends Scene {
           card.setScale(active ? 1.035 : 1).setAlpha(marble.alive ? (active ? 1 : 0.86) : 0.48);
           const textColor = darkInk ? "#574000" : i === 0 ? "#064832" : i === 1 ? "#064264" : "#ffffff";
           scorecardNames[i].setColor(textColor).setAlpha(marble.alive ? 1 : 0.6);
-          fitGameText(scorecardScores[i].setColor(textColor).setText(`${marble.score}점`), scorecardWidth - 30, 34)
+          fitGameText(scorecardScores[i].setColor(textColor).setText(`${marble.score}점`), scorecardWidth - 74, 34)
             .setAlpha(marble.alive ? 1 : 0.55);
           scorecardStatuses[i]
             .setText(!marble.alive ? "탈락" : active && isComputerTurn ? "AI 차례" : active ? "차례" : marble.lion ? "사자" : "대기")
             .setColor(textColor)
             .setAlpha(marble.alive ? 1 : 0.68);
-          fitGameText(scorecardStatuses[i], 64, 26);
+          fitGameText(scorecardStatuses[i], 48, 25);
         });
         gameOverSummary.setText(this.manuallyEnded ? "게임 종료" : "마지막 구슬만 남았습니다.");
         args.marbles.forEach((marble, i) => {
@@ -959,4 +985,12 @@ export class Game extends Scene {
     return [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
   }
 
+}
+
+function playerBoxImageTextureKey(playerIndex: number, dataUrl: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < dataUrl.length; index += 1) {
+    hash = Math.imul(hash ^ dataUrl.charCodeAt(index), 16777619);
+  }
+  return `player-box-image-${playerIndex}-${(hash >>> 0).toString(36)}`;
 }

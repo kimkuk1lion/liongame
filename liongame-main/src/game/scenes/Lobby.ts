@@ -16,16 +16,18 @@ import {
   ANIMAL_MARBLE_OPTIONS,
   loadMapSelection,
   loadMarbleAppearance,
+  loadPlayerBoxImage,
   loadObstaclesEnabled,
   loadSoundSettings,
   saveMarbleAppearance,
+  savePlayerBoxImage,
   saveObstaclesEnabled,
   saveMapSelection,
   saveSoundSettings,
 } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId } from "../marbleArtwork";
 import { isGuestMode, setGuestMode, supabase } from "../supabaseClient";
-import { loadSignedInPlayerProfile, saveSignedInPlayerProfile } from "../profile";
+import { loadSignedInPlayerProfile, saveSignedInPlayerProfile, type PlayerProfile } from "../profile";
 import { loadPlayerRecords } from "../records";
 import { saveAccountMarbleAppearance } from "../appearanceSync";
 import {
@@ -46,6 +48,8 @@ export class Lobby extends Scene {
   private playMode: "local" | "pve" = "local";
   private aiDifficulty: AiDifficulty = "normal";
   private marbleAppearance = loadMarbleAppearance();
+  private playerBoxImage = loadPlayerBoxImage();
+  private playerProfile: PlayerProfile = { name: "플레이어", avatar: "🦁" };
   private customizationMessage = "";
   private obstaclesEnabled = true;
   private soundSettings = loadSoundSettings();
@@ -79,6 +83,7 @@ export class Lobby extends Scene {
     this.obstaclesEnabled = loadObstaclesEnabled();
     this.soundSettings = loadSoundSettings();
     this.marbleAppearance = loadMarbleAppearance();
+    this.playerBoxImage = loadPlayerBoxImage();
     startBackgroundMusic();
     this.drawLobbyBackdrop();
     this.drawMascot(GAME_WINDOW_WIDTH / 2, 285);
@@ -193,10 +198,9 @@ export class Lobby extends Scene {
     quickAction(775, "사운드", "배경음과 효과음 설정", () => this.showSound());
 
     const utilities = [
-      { x: 170, label: "기록", action: () => { void this.showPlayerRecords(); } },
-      { x: 415, label: "친구", action: () => { void this.showFriends(); } },
-      { x: 660, label: "프로필", action: () => { void this.editPlayerProfile(); } },
-      { x: 905, label: "구슬", action: () => this.showMarbleCustomization() },
+      { x: 250, label: "기록", action: () => { void this.showPlayerRecords(); } },
+      { x: 540, label: "친구", action: () => { void this.showFriends(); } },
+      { x: 830, label: "프로필", action: () => { void this.showProfileCustomization(); } },
     ];
     utilities.forEach(({ x, label, action }) => {
       const y = 1260;
@@ -353,35 +357,68 @@ export class Lobby extends Scene {
       window.alert("목록에 있는 번호를 입력해 주세요.");
       return;
     }
-    const saved = await saveSignedInPlayerProfile({ name: normalizedName, avatar });
+    const updatedProfile = { name: normalizedName, avatar, boxImage: profile.boxImage };
+    const saved = await saveSignedInPlayerProfile(updatedProfile);
+    if (saved) this.playerProfile = updatedProfile;
     window.alert(saved
       ? `${avatar} ${normalizedName} 프로필을 계정에 저장했습니다.`
       : "프로필을 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.");
+    if (saved) void this.showProfileCustomization();
   }
 
-  private showMarbleCustomization() {
+  private async showProfileCustomization() {
     this.clearView();
     this.marbleAppearance = loadMarbleAppearance();
-    this.addHeading("구슬 커스터마이징");
-    const currentAppearance = this.marbleAppearance;
-    const selectedName = currentAppearance.kind === "animal"
-      ? ANIMAL_MARBLE_OPTIONS.find(({ id }) => id === currentAppearance.animal)?.name ?? "사자"
+    this.playerBoxImage = loadPlayerBoxImage();
+    const signedInProfile = await loadSignedInPlayerProfile();
+    if (signedInProfile) {
+      this.playerProfile = signedInProfile;
+      if (signedInProfile.boxImage) this.playerBoxImage = signedInProfile.boxImage;
+    } else {
+      this.playerProfile = { ...this.playerProfile, boxImage: this.playerBoxImage ?? undefined };
+    }
+    this.addHeading("프로필 꾸미기");
+    const selectedAppearance = this.marbleAppearance;
+    const selectedName = selectedAppearance.kind === "animal"
+      ? ANIMAL_MARBLE_OPTIONS.find(({ id }) => id === selectedAppearance.animal)?.name ?? "사자"
       : "내 이미지";
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 755, `현재 구슬 · ${selectedName}`, {
+    this.keep(addGameText(this, 310, 748, "플레이어 박스 이미지", {
       color: "#34473b", fontSize: 20, fontStyle: "bold",
     }).setOrigin(0.5));
-    this.keep(this.add.circle(GAME_WINDOW_WIDTH / 2, 865, 68, 0xf8f7f2, 1).setStrokeStyle(2, 0x345640));
-    this.keep(this.add.image(GAME_WINDOW_WIDTH / 2, 865, this.getMarblePreviewTexture(this.marbleAppearance))
+    this.keep(addGameText(this, 780, 748, `구슬 이미지 · ${selectedName}`, {
+      color: "#34473b", fontSize: 20, fontStyle: "bold",
+    }).setOrigin(0.5));
+    this.keep(this.add.nineslice(310, 855, "ui-button-green", undefined, 410, 126, 22, 22, 18, 18));
+    this.keep(this.add.image(166, 855, this.getPlayerBoxPreviewTexture(this.playerBoxImage, this.playerProfile.avatar))
+      .setDisplaySize(60, 60).setDepth(2));
+    this.keep(fitGameText(addGameText(this, 210, 833, this.playerProfile.name || "플레이어", {
+      color: "#ffffff", fontSize: 19, fontStyle: "bold", stroke: "#087a52", strokeThickness: 1,
+    }).setOrigin(0, 0.5), 270, 30));
+    this.keep(addGameText(this, 210, 878, "120점", {
+      color: "#ffffff", fontSize: 24, fontStyle: "bold", stroke: "#087a52", strokeThickness: 1,
+    }).setOrigin(0, 0.5));
+    this.keep(this.add.circle(780, 855, 68, 0xf8f7f2, 1).setStrokeStyle(2, 0x345640));
+    this.keep(this.add.image(780, 855, this.getMarblePreviewTexture(this.marbleAppearance))
       .setDisplaySize(112, 112));
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 955, "사용할 구슬을 선택하세요", {
-      color: "#73786f", fontSize: 17,
+    const editProfile = this.keep(this.add.nineslice(545, 960, "ui-button-neutral", undefined, 320, 54, 18, 18, 16, 16)
+      .setTint(0xf5fbf8));
+    const editProfileButton = this.keep(this.add.rectangle(545, 960, 320, 54, 0xffffff, 0.001)
+      .setInteractive({ useHandCursor: true }));
+    this.keep(addGameText(this, 545, 960, "이름 · 프로필 동물 변경", {
+      color: "#315b54", fontSize: 15, fontStyle: "bold",
+    }).setOrigin(0.5));
+    editProfileButton.on("pointerdown", () => { playSoundEffect("ui"); void this.editPlayerProfile(); });
+    editProfileButton.on("pointerover", () => editProfile.setAlpha(0.78));
+    editProfileButton.on("pointerout", () => editProfile.setAlpha(1));
+    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1020, "사용할 구슬을 선택하세요", {
+      color: "#73786f", fontSize: 16,
     }).setOrigin(0.5));
 
     ANIMAL_MARBLE_OPTIONS.forEach((animal, index) => {
       const row = Math.floor(index / 4);
       const column = index % 4;
       const x = 150 + column * 260;
-      const y = 1055 + row * 112;
+      const y = 1080 + row * 96;
       const selected = this.marbleAppearance.kind === "animal" && this.marbleAppearance.animal === animal.id;
       const art = this.keep(this.add.graphics());
       art.fillStyle(0x25352d, 0.06).fillRoundedRect(x - 105, y - 43, 210, 86, 16);
@@ -396,16 +433,62 @@ export class Lobby extends Scene {
         .setInteractive({ useHandCursor: true })
         .on("pointerdown", () => { void this.selectAnimalMarble(animal.id); }));
     });
-    this.addActionButton(1320, "내 이미지 선택", "PNG · JPG · WebP · 사진 중앙을 동그랗게 잘라 적용", () => this.chooseMarbleImage());
-    if (this.marbleAppearance.kind === "custom") {
-      this.addActionButton(1475, "기본 동물로 바꾸기", "동물 구슬 목록에서 다시 선택할 수 있습니다", () => {
-        void this.selectAnimalMarble("lion");
-      });
-    }
-    if (this.customizationMessage) this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1580, this.customizationMessage, {
+    this.addActionButton(1280, "플레이어 박스 이미지 선택", "PNG · JPG · WebP 이미지를 플레이어 점수 박스에 표시", () => this.choosePlayerBoxImage());
+    this.addActionButton(1405, "구슬 이미지 선택", "PNG · JPG · WebP 사진을 구슬 전체에 적용", () => this.chooseMarbleImage());
+    this.addActionButton(1530, "기본 이미지로 되돌리기", "플레이어 박스 사진과 구슬 이미지를 기본값으로 초기화", () => {
+      void this.resetProfileImages();
+    });
+    if (this.customizationMessage) this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1630, this.customizationMessage, {
       color: "#e0a28d", fontSize: 16, align: "center", wordWrap: { width: 720 },
     }).setOrigin(0.5));
-    this.addBackButton(1710);
+    this.addBackButton(1735);
+  }
+
+  private getPlayerBoxPreviewTexture(dataUrl: string | null, avatar: string) {
+    const imageKey = dataUrl ?? avatar;
+    let hash = 2166136261;
+    for (let index = 0; index < imageKey.length; index += 1) {
+      hash = Math.imul(hash ^ imageKey.charCodeAt(index), 16777619);
+    }
+    const key = `player-box-preview-${(hash >>> 0).toString(36)}`;
+    if (this.textures.exists(key)) return key;
+    const texture = this.textures.createCanvas(key, 96, 96);
+    if (!texture) return this.getMarblePreviewTexture({ kind: "animal", animal: "lion" });
+    const draw = (image?: HTMLImageElement) => {
+      const context = texture.getContext();
+      context.clearRect(0, 0, 96, 96);
+      context.save();
+      context.beginPath();
+      context.arc(48, 48, 45, 0, Math.PI * 2);
+      context.clip();
+      if (image) {
+        const size = Math.min(image.naturalWidth, image.naturalHeight);
+        context.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, 96, 96);
+      } else {
+        context.fillStyle = "#e8f2eb";
+        context.fillRect(0, 0, 96, 96);
+        context.font = "60px 'Segoe UI Emoji','Apple Color Emoji',sans-serif";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText(avatar, 48, 51);
+      }
+      context.restore();
+      context.lineWidth = 3;
+      context.strokeStyle = "rgba(255,255,255,0.9)";
+      context.beginPath();
+      context.arc(48, 48, 45, 0, Math.PI * 2);
+      context.stroke();
+      texture.refresh();
+    };
+    if (dataUrl) {
+      const image = new Image();
+      image.onload = () => draw(image);
+      image.onerror = () => draw();
+      image.src = dataUrl;
+    } else {
+      draw();
+    }
+    return key;
   }
 
   private getMarblePreviewTexture(appearance: ReturnType<typeof loadMarbleAppearance>) {
@@ -441,12 +524,12 @@ export class Lobby extends Scene {
       if (!file) return;
       if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
         this.customizationMessage = "PNG, JPG 또는 WebP 이미지 파일을 선택해 주세요.";
-        this.showMarbleCustomization();
+        void this.showProfileCustomization();
         return;
       }
       if (file.size > 8 * 1024 * 1024) {
         this.customizationMessage = "이미지는 8MB 이하 파일을 선택해 주세요.";
-        this.showMarbleCustomization();
+        void this.showProfileCustomization();
         return;
       }
       const sourceUrl = URL.createObjectURL(file);
@@ -485,13 +568,13 @@ export class Lobby extends Scene {
           this.customizationMessage = error instanceof Error ? error.message : "이미지를 적용하지 못했습니다.";
         } finally {
           URL.revokeObjectURL(sourceUrl);
-          this.showMarbleCustomization();
+          void this.showProfileCustomization();
         }
       };
       image.onerror = () => {
         URL.revokeObjectURL(sourceUrl);
         this.customizationMessage = "이미지를 열지 못했습니다. 다른 파일을 선택해 주세요.";
-        this.showMarbleCustomization();
+        void this.showProfileCustomization();
       };
       image.src = sourceUrl;
     };
@@ -508,7 +591,93 @@ export class Lobby extends Scene {
         ? "이 기기에는 적용했지만 계정 동기화에 실패했습니다. Supabase 이미지 저장 설정을 확인해 주세요."
         : "선택한 동물을 이 기기에 적용했습니다. 로그인하면 다른 기기와 동기화할 수 있습니다.";
     playSoundEffect("ui");
-    this.showMarbleCustomization();
+    void this.showProfileCustomization();
+  }
+
+  private choosePlayerBoxImage() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp";
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        this.customizationMessage = "PNG, JPG 또는 WebP 이미지 파일을 선택해 주세요.";
+        void this.showProfileCustomization();
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        this.customizationMessage = "이미지는 8MB 이하 파일을 선택해 주세요.";
+        void this.showProfileCustomization();
+        return;
+      }
+      const sourceUrl = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = async () => {
+        try {
+          const square = Math.min(image.naturalWidth, image.naturalHeight);
+          const canvas = document.createElement("canvas");
+          canvas.width = 128;
+          canvas.height = 128;
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("이미지를 처리하지 못했습니다.");
+          context.drawImage(
+            image,
+            (image.naturalWidth - square) / 2,
+            (image.naturalHeight - square) / 2,
+            square,
+            square,
+            0,
+            0,
+            128,
+            128,
+          );
+          let dataUrl = canvas.toDataURL("image/webp", 0.74);
+          if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/jpeg", 0.74);
+          if (dataUrl.length > 140_000) throw new Error("이미지 용량을 줄이지 못했습니다. 다른 사진을 선택해 주세요.");
+          if (!savePlayerBoxImage(dataUrl)) throw new Error("저장 공간이 부족합니다. 다른 이미지를 선택해 주세요.");
+          this.playerBoxImage = dataUrl;
+          this.playerProfile = { ...this.playerProfile, boxImage: dataUrl };
+          const profile = await loadSignedInPlayerProfile();
+          const synced = profile
+            ? await saveSignedInPlayerProfile({ ...profile, boxImage: dataUrl })
+            : null;
+          this.customizationMessage = synced === true
+            ? "플레이어 박스 이미지를 계정과 이 기기에 저장했습니다."
+            : synced === false
+              ? "이 기기에는 적용했지만 계정 저장에 실패했습니다."
+              : "플레이어 박스 이미지를 이 기기에 저장했습니다.";
+        } catch (error) {
+          this.customizationMessage = error instanceof Error ? error.message : "이미지를 적용하지 못했습니다.";
+        } finally {
+          URL.revokeObjectURL(sourceUrl);
+          void this.showProfileCustomization();
+        }
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(sourceUrl);
+        this.customizationMessage = "이미지를 열지 못했습니다. 다른 파일을 선택해 주세요.";
+        void this.showProfileCustomization();
+      };
+      image.src = sourceUrl;
+    };
+    input.click();
+  }
+
+  private async resetProfileImages() {
+    this.marbleAppearance = { kind: "animal", animal: "lion" };
+    this.playerBoxImage = null;
+    saveMarbleAppearance(this.marbleAppearance);
+    savePlayerBoxImage(null);
+    const marbleSynced = await saveAccountMarbleAppearance(this.marbleAppearance);
+    const profile = await loadSignedInPlayerProfile();
+    const profileSynced = profile
+      ? await saveSignedInPlayerProfile({ ...profile, boxImage: undefined })
+      : null;
+    this.customizationMessage = marbleSynced === false || profileSynced === false
+      ? "기본 이미지로 바꿨지만 계정 저장에 실패했습니다."
+      : "두 이미지를 기본값으로 되돌렸습니다.";
+    void this.showProfileCustomization();
   }
 
   private addHeading(title: string) {
@@ -817,8 +986,8 @@ export class Lobby extends Scene {
     submitButton.disabled = true;
     submitButton.textContent = "만드는 중…";
     try {
-      const profile = await loadSignedInPlayerProfile();
-      this.onlineRoom = await OnlineRoom.create(title, password, this.onlineDirectory, this.marbleAppearance, profile ?? { name: "게스트", avatar: "🦁" });
+      const profile = await this.getCurrentPlayerProfile();
+      this.onlineRoom = await OnlineRoom.create(title, password, this.onlineDirectory, this.marbleAppearance, profile);
       this.showWaitingRoom();
     } catch (error) {
       message.textContent = error instanceof Error ? error.message : "방을 만들지 못했습니다. 다시 시도해 주세요.";
@@ -839,13 +1008,21 @@ export class Lobby extends Scene {
     this.onlineMessage = "방에 참가하고 있습니다…";
     this.showOnline();
     try {
-      const profile = await loadSignedInPlayerProfile();
-      this.onlineRoom = await OnlineRoom.join(listing, password, this.onlineDirectory, this.marbleAppearance, profile ?? { name: "게스트", avatar: "🦁" });
+      const profile = await this.getCurrentPlayerProfile();
+      this.onlineRoom = await OnlineRoom.join(listing, password, this.onlineDirectory, this.marbleAppearance, profile);
       this.showWaitingRoom();
     } catch (error) {
       this.onlineMessage = error instanceof Error ? error.message : "방에 참가하지 못했습니다.";
       this.showOnline();
     }
+  }
+
+  private async getCurrentPlayerProfile(): Promise<PlayerProfile> {
+    const signedInProfile = await loadSignedInPlayerProfile();
+    if (signedInProfile) {
+      return { ...signedInProfile, boxImage: signedInProfile.boxImage ?? this.playerBoxImage ?? undefined };
+    }
+    return { name: "게스트", avatar: "🦁", boxImage: this.playerBoxImage ?? undefined };
   }
 
   private showWaitingRoom() {

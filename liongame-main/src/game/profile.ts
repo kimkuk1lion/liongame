@@ -1,9 +1,10 @@
-import { ANIMAL_MARBLE_OPTIONS } from "./settings";
+import { ANIMAL_MARBLE_OPTIONS, savePlayerBoxImage } from "./settings";
 import { supabase } from "./supabaseClient";
 
 export type PlayerProfile = {
   name: string;
   avatar: string;
+  boxImage?: string;
 };
 
 const DEFAULT_AVATAR = "🦁";
@@ -15,7 +16,11 @@ export function getPlayerProfile(user: { email?: string; user_metadata?: Record<
   const name = savedName.slice(0, MAX_NAME_LENGTH) || "플레이어";
   const savedAvatar = typeof metadata.player_avatar === "string" ? metadata.player_avatar : "";
   const avatar = ANIMAL_MARBLE_OPTIONS.some((animal) => animal.emoji === savedAvatar) ? savedAvatar : DEFAULT_AVATAR;
-  return { name, avatar };
+  const savedBoxImage = typeof metadata.player_box_image === "string" && isPlayerBoxImage(metadata.player_box_image)
+    ? metadata.player_box_image
+    : undefined;
+  if (savedBoxImage) savePlayerBoxImage(savedBoxImage);
+  return { name, avatar, boxImage: savedBoxImage };
 }
 
 export async function loadSignedInPlayerProfile() {
@@ -37,9 +42,16 @@ export async function saveSignedInPlayerProfile(profile: PlayerProfile) {
     ? profile.avatar
     : DEFAULT_AVATAR;
   try {
-    const { error } = await supabase.auth.updateUser({ data: { player_name: name, player_avatar: avatar } });
+    const boxImage = profile.boxImage && isPlayerBoxImage(profile.boxImage) ? profile.boxImage : null;
+    const { error } = await supabase.auth.updateUser({
+      data: { player_name: name, player_avatar: avatar, player_box_image: boxImage },
+    });
     return !error;
   } catch {
     return false;
   }
+}
+
+function isPlayerBoxImage(value: string) {
+  return /^data:image\/(png|jpeg|webp);base64,/i.test(value) && value.length <= 150_000;
 }
