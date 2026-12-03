@@ -39,6 +39,11 @@ export function chooseAiShot(
   const obstacles = obstaclesEnabled ? map.obstacles : [];
   const marble = marbles[turn];
   const target = marble && !marble.lion ? map.holes[marble.hole] : undefined;
+  const pursuitTarget = marble?.lion
+    ? marbles
+      .filter((candidate) => candidate.alive && !candidate.inHole && !candidate.lion && candidate.id !== marble.id)
+      .sort((a, b) => Math.hypot(a.x - marble.x, a.y - marble.y) - Math.hypot(b.x - marble.x, b.y - marble.y))[0]
+    : undefined;
   const directPathClear = Boolean(target && !obstacles.some((obstacle) =>
     segmentIntersectsObstacle(marble.x, marble.y, target.x, target.y, obstacle),
   ));
@@ -61,7 +66,7 @@ export function chooseAiShot(
     const directAngle = Math.atan2(target.y - marble.y, target.x - marble.x);
     directPowers.forEach((power) => {
       const shot = makeShot(directAngle, power);
-      options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, directPathClear) });
+      options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, directPathClear, pursuitTarget?.id) });
     });
   }
 
@@ -80,7 +85,23 @@ export function chooseAiShot(
       const expectedPull = Math.max(55, Math.min(300, Math.hypot(dx, dy) / 3.2));
       [expectedPull * 0.84, expectedPull, expectedPull * 1.16].forEach((power) => {
         const shot = makeShot(angle, power);
-        options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, false) });
+        options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, false, pursuitTarget?.id) });
+      });
+    });
+  }
+
+  if (marble?.lion && pursuitTarget) {
+    const dx = pursuitTarget.x - marble.x;
+    const dy = pursuitTarget.y - marble.y;
+    const distance = Math.hypot(dx, dy);
+    const targetAngle = Math.atan2(dy, dx);
+    const expectedPull = Math.max(55, Math.min(300, distance / 3.2));
+    const angleOffsets = [-50, -35, -25, -16, -10, -6, 0, 6, 10, 16, 25, 35, 50];
+    const powerScales = [0.68, 0.84, 1, 1.16, 1.34];
+    angleOffsets.forEach((offset) => {
+      powerScales.forEach((scale) => {
+        const shot = makeShot(targetAngle + offset * Math.PI / 180, expectedPull * scale);
+        options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, false, pursuitTarget.id) });
       });
     });
   }
@@ -89,7 +110,7 @@ export function chooseAiShot(
     const angle = (Math.PI * 2 * index) / settings.directions;
     for (const pullDistance of settings.powers) {
       const shot = makeShot(angle, pullDistance);
-      options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, directPathClear) });
+      options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, directPathClear, pursuitTarget?.id) });
     }
   }
 
@@ -115,6 +136,7 @@ function simulateShotValue(
   obstacles: GameMap["obstacles"],
   shot: AiShot,
   directPathClear: boolean,
+  pursuitTargetId?: number,
 ) {
   const marbles = originals.map((marble) => new Marble(
     marble.id, marble.x, marble.y, marble.lion, marble.hole, marble.alive, marble.inHole, marble.score,
@@ -174,6 +196,20 @@ function simulateShotValue(
       const startDistance = Math.hypot(target.x - original.x, target.y - original.y);
       const endDistance = Math.hypot(target.x - moving.x, target.y - moving.y);
       value += (startDistance - endDistance) * 0.55;
+    }
+  }
+  if (pursuitTargetId !== undefined) {
+    const pursuitTarget = marbles.find((candidate) => candidate.id === pursuitTargetId);
+    const originalTarget = originals.find((candidate) => candidate.id === pursuitTargetId);
+    if (pursuitTarget && originalTarget) {
+      if (!pursuitTarget.alive) {
+        value += 450;
+      } else {
+        const startDistance = Math.hypot(originalTarget.x - originals[turn].x, originalTarget.y - originals[turn].y);
+        const endDistance = Math.hypot(pursuitTarget.x - moving.x, pursuitTarget.y - moving.y);
+        value += (startDistance - endDistance) * 1.6;
+        if (endDistance < startDistance * 0.75) value += 80;
+      }
     }
   }
   if (reachedTargetHole && directPathClear && !hasWallBounce) value += 1800;
