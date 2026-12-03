@@ -19,6 +19,7 @@ import type { PlayerProfile } from "../profile";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
 import { addGameText, fitGameText } from "../uiText";
+import { openGameGuide } from "../gameGuide";
 
 type GameLaunchData = {
   initialMapIndex?: number;
@@ -774,6 +775,12 @@ export class Game extends Scene {
         }
         this.scene.start("Lobby");
       });
+
+    addPanel(sideX, 548, 148, 48);
+    addGameText(this, sideX, 548, "게임 방법", {
+      color: "#315b54", fontSize: 13, fontStyle: "bold",
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { playSoundEffect("ui"); openGameGuide(this); });
 
     addPanel(sideX, 390, 148, 200);
     addGameText(this, sideX, 310, "보유 아이템", {

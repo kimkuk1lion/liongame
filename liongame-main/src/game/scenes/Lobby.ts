@@ -41,6 +41,7 @@ import {
   sendFriendRequest,
 } from "../friends";
 import { addGameText, fitGameText } from "../uiText";
+import { openGameGuide } from "../gameGuide";
 
 export class Lobby extends Scene {
   private viewObjects: Phaser.GameObjects.GameObject[] = [];
@@ -154,6 +155,16 @@ export class Lobby extends Scene {
   private showMenu() {
     this.clearView();
     if (this.heroMarble?.active) this.heroMarble.setTexture(this.getMarblePreviewTexture(this.marbleAppearance));
+    const guideArt = this.keep(this.add.nineslice(GAME_WINDOW_WIDTH / 2, 620, "ui-button-round", undefined, 250, 58, 18, 18, 18, 18)
+      .setTint(0xf5fbf8));
+    const guideButton = this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, 620, 250, 58, 0xffffff, 0.001)
+      .setInteractive({ useHandCursor: true }));
+    const guideLabel = this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 620, "게임 방법", {
+      color: "#315b54", fontSize: 16, fontStyle: "bold",
+    }).setOrigin(0.5));
+    guideButton.on("pointerdown", () => { playSoundEffect("ui"); openGameGuide(this); });
+    guideButton.on("pointerover", () => { guideArt.setTint(0xd4eee1); guideLabel.setColor("#16453b"); });
+    guideButton.on("pointerout", () => { guideArt.setTint(0xf5fbf8); guideLabel.setColor("#315b54"); });
     const mainCard = (x: number, title: string, primary: boolean, action: () => void) => {
       const y = 850;
       const width = 430;
