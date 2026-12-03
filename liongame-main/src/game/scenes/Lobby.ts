@@ -389,7 +389,7 @@ export class Lobby extends Scene {
       color: "#34473b", fontSize: 20, fontStyle: "bold",
     }).setOrigin(0.5));
     this.keep(this.add.nineslice(310, 855, "ui-button-green", undefined, 410, 126, 22, 22, 18, 18));
-    this.keep(this.add.image(166, 855, this.getPlayerBoxPreviewTexture(this.playerBoxImage, this.playerProfile.avatar))
+    const playerBoxPreview = this.keep(this.add.image(166, 855, this.getPlayerBoxPreviewTexture(this.playerBoxImage, this.playerProfile.avatar))
       .setDisplaySize(60, 60).setDepth(2));
     this.keep(fitGameText(addGameText(this, 210, 833, this.playerProfile.name || "플레이어", {
       color: "#ffffff", fontSize: 19, fontStyle: "bold", stroke: "#087a52", strokeThickness: 1,
@@ -397,9 +397,23 @@ export class Lobby extends Scene {
     this.keep(addGameText(this, 210, 878, "120점", {
       color: "#ffffff", fontSize: 24, fontStyle: "bold", stroke: "#087a52", strokeThickness: 1,
     }).setOrigin(0, 0.5));
+    this.keep(addGameText(this, 475, 891, "사진 변경", {
+      color: "#eafff5", fontSize: 12, fontStyle: "bold",
+    }).setOrigin(1, 0.5));
+    this.keep(this.add.rectangle(310, 855, 410, 126, 0xffffff, 0.001)
+      .setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => { playSoundEffect("ui"); this.choosePlayerBoxImage(); })
+      .on("pointerover", () => playerBoxPreview.setDisplaySize(66, 66))
+      .on("pointerout", () => playerBoxPreview.setDisplaySize(60, 60)));
     this.keep(this.add.circle(780, 855, 68, 0xf8f7f2, 1).setStrokeStyle(2, 0x345640));
-    this.keep(this.add.image(780, 855, this.getMarblePreviewTexture(this.marbleAppearance))
-      .setDisplaySize(112, 112));
+    const marblePreview = this.keep(this.add.image(780, 855, this.getMarblePreviewTexture(this.marbleAppearance))
+      .setDisplaySize(112, 112).setInteractive({ useHandCursor: true }));
+    marblePreview.on("pointerdown", () => { playSoundEffect("ui"); this.chooseMarbleImage(); });
+    marblePreview.on("pointerover", () => marblePreview.setDisplaySize(118, 118));
+    marblePreview.on("pointerout", () => marblePreview.setDisplaySize(112, 112));
+    this.keep(addGameText(this, 780, 934, "눌러서 사진 변경", {
+      color: "#61736c", fontSize: 12, fontStyle: "bold",
+    }).setOrigin(0.5));
     const editProfile = this.keep(this.add.nineslice(545, 960, "ui-button-neutral", undefined, 320, 54, 18, 18, 16, 16)
       .setTint(0xf5fbf8));
     const editProfileButton = this.keep(this.add.rectangle(545, 960, 320, 54, 0xffffff, 0.001)
@@ -433,12 +447,10 @@ export class Lobby extends Scene {
         .setInteractive({ useHandCursor: true })
         .on("pointerdown", () => { void this.selectAnimalMarble(animal.id); }));
     });
-    this.addActionButton(1280, "플레이어 박스 이미지 선택", "PNG · JPG · WebP 이미지를 플레이어 점수 박스에 표시", () => this.choosePlayerBoxImage());
-    this.addActionButton(1405, "구슬 이미지 선택", "PNG · JPG · WebP 사진을 구슬 전체에 적용", () => this.chooseMarbleImage());
-    this.addActionButton(1530, "기본 이미지로 되돌리기", "플레이어 박스 사진과 구슬 이미지를 기본값으로 초기화", () => {
+    this.addActionButton(1340, "기본 이미지로 되돌리기", "플레이어 박스 사진과 구슬 이미지를 기본값으로 초기화", () => {
       void this.resetProfileImages();
     });
-    if (this.customizationMessage) this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1630, this.customizationMessage, {
+    if (this.customizationMessage) this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1450, this.customizationMessage, {
       color: "#e0a28d", fontSize: 16, align: "center", wordWrap: { width: 720 },
     }).setOrigin(0.5));
     this.addBackButton(1735);
