@@ -1,10 +1,11 @@
-import { ANIMAL_MARBLE_OPTIONS, savePlayerBoxImage } from "./settings";
+import { ANIMAL_MARBLE_OPTIONS, savePlayerBoxBackgroundImage, savePlayerBoxImage } from "./settings";
 import { supabase } from "./supabaseClient";
 
 export type PlayerProfile = {
   name: string;
   avatar: string;
   boxImage?: string;
+  boxBackgroundImage?: string;
 };
 
 const DEFAULT_AVATAR = "🦁";
@@ -19,8 +20,12 @@ export function getPlayerProfile(user: { email?: string; user_metadata?: Record<
   const savedBoxImage = typeof metadata.player_box_image === "string" && isPlayerBoxImage(metadata.player_box_image)
     ? metadata.player_box_image
     : undefined;
+  const savedBoxBackgroundImage = typeof metadata.player_box_background_image === "string" && isPlayerBoxImage(metadata.player_box_background_image)
+    ? metadata.player_box_background_image
+    : undefined;
   if (savedBoxImage) savePlayerBoxImage(savedBoxImage);
-  return { name, avatar, boxImage: savedBoxImage };
+  if (savedBoxBackgroundImage) savePlayerBoxBackgroundImage(savedBoxBackgroundImage);
+  return { name, avatar, boxImage: savedBoxImage, boxBackgroundImage: savedBoxBackgroundImage };
 }
 
 export async function loadSignedInPlayerProfile() {
@@ -44,7 +49,14 @@ export async function saveSignedInPlayerProfile(profile: PlayerProfile) {
   try {
     const boxImage = profile.boxImage && isPlayerBoxImage(profile.boxImage) ? profile.boxImage : null;
     const { error } = await supabase.auth.updateUser({
-      data: { player_name: name, player_avatar: avatar, player_box_image: boxImage },
+      data: {
+        player_name: name,
+        player_avatar: avatar,
+        player_box_image: boxImage,
+        player_box_background_image: profile.boxBackgroundImage && isPlayerBoxImage(profile.boxBackgroundImage)
+          ? profile.boxBackgroundImage
+          : null,
+      },
     });
     return !error;
   } catch {

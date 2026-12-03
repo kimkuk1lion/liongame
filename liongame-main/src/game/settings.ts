@@ -26,6 +26,7 @@ const MAP_SELECTION_KEY = "liongame.map-selection.v1";
 const OBSTACLES_ENABLED_KEY = "liongame.obstacles-enabled.v1";
 const MARBLE_APPEARANCE_KEY = "liongame.marble-appearance.v1";
 const PLAYER_BOX_IMAGE_KEY = "liongame.player-box-image.v1";
+const PLAYER_BOX_BACKGROUND_IMAGE_KEY = "liongame.player-box-background-image.v1";
 
 export function loadSoundSettings(): SoundSettings {
   const defaults: SoundSettings = {
@@ -147,6 +148,26 @@ export function loadPlayerBoxImage() {
     return isSavedImage(image) ? image : null;
   } catch {
     return null;
+  }
+}
+
+export function loadPlayerBoxBackgroundImage() {
+  try {
+    const image = window.localStorage.getItem(PLAYER_BOX_BACKGROUND_IMAGE_KEY);
+    return isSavedImage(image) ? image : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlayerBoxBackgroundImage(image: string | null) {
+  try {
+    if (image && !isSavedImage(image)) return false;
+    if (image) window.localStorage.setItem(PLAYER_BOX_BACKGROUND_IMAGE_KEY, image);
+    else window.localStorage.removeItem(PLAYER_BOX_BACKGROUND_IMAGE_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }
 

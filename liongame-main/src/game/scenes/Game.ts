@@ -13,7 +13,7 @@ import type { AiDifficulty } from "../ai";
 import type { ObstacleMaterial } from "../maps";
 import { OnlineRoom, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
-import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
+import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { recordAccountGame } from "../records";
@@ -47,6 +47,7 @@ export class Game extends Scene {
   private onlinePlayerIds: string[] = [];
   private onlinePlayerProfiles: PlayerProfile[] = [];
   private playerBoxImages: Array<string | undefined> = [];
+  private playerBoxBackgroundImages: Array<string | undefined> = [];
   private onlineLocalShotPending = false;
   private onlineObstaclesEnabled = true;
   private computerPlayerIds: number[] = [];
@@ -69,6 +70,9 @@ export class Game extends Scene {
     this.playerBoxImages = this.onlinePlayerProfiles.length > 0
       ? this.onlinePlayerProfiles.map((profile) => profile.boxImage)
       : [loadPlayerBoxImage() ?? undefined];
+    this.playerBoxBackgroundImages = this.onlinePlayerProfiles.length > 0
+      ? this.onlinePlayerProfiles.map((profile) => profile.boxBackgroundImage)
+      : [loadPlayerBoxBackgroundImage() ?? undefined];
     this.onlineLocalShotPending = false;
     this.onlineObstaclesEnabled = data.obstaclesEnabled ?? true;
     this.computerPlayerIds = data.computerPlayerIds ?? [];
@@ -126,6 +130,11 @@ export class Game extends Scene {
     this.playerBoxImages.forEach((image, index) => {
       if (!image) return;
       const key = playerBoxImageTextureKey(index, image);
+      if (image && !this.textures.exists(key)) this.load.image(key, image);
+    });
+    this.playerBoxBackgroundImages.forEach((image, index) => {
+      if (!image) return;
+      const key = playerBoxBackgroundTextureKey(index, image);
       if (image && !this.textures.exists(key)) this.load.image(key, image);
     });
   }
@@ -187,6 +196,17 @@ export class Game extends Scene {
         left + scorecardWidth / 2, scorecardY, scorecardTexture, undefined,
         scorecardWidth, scorecardHeight, 16, 16, 16, 16,
       ).setDepth(5));
+      const boxBackgroundImage = this.playerBoxBackgroundImages[i];
+      if (boxBackgroundImage) {
+        const sourceKey = playerBoxBackgroundTextureKey(i, boxBackgroundImage);
+        if (this.textures.exists(sourceKey)) {
+          const backgroundTexture = this.createRoundedPlayerBoxBackground(sourceKey, i, scorecardWidth, scorecardHeight);
+          this.add.image(left + scorecardWidth / 2, scorecardY, backgroundTexture)
+            .setDisplaySize(scorecardWidth, scorecardHeight)
+            .setAlpha(0.84)
+            .setDepth(5.5);
+        }
+      }
       const profile = this.onlinePlayerProfiles[i];
       const profileImageKey = this.playerBoxImages[i]
         ? playerBoxImageTextureKey(i, this.playerBoxImages[i]!)
@@ -195,9 +215,15 @@ export class Game extends Scene {
         .setStrokeStyle(2, 0xffffff, 0.9)
         .setDepth(6);
       if (this.playerBoxImages[i] && this.textures.exists(profileImageKey)) {
-        this.add.image(left + 32, scorecardY, profileImageKey)
+        const profileImage = this.add.image(left + 32, scorecardY, profileImageKey)
           .setDisplaySize(40, 40)
           .setDepth(7);
+        const avatarMaskShape = this.make.graphics({
+          x: left + 12,
+          y: scorecardY - 20,
+        }, false);
+        avatarMaskShape.fillStyle(0xffffff).fillCircle(20, 20, 20);
+        profileImage.setMask(avatarMaskShape.createGeometryMask());
       } else {
         const defaultAvatars = ["🦁", "🐱", "🐶", "🐰"];
         addGameText(this, left + 32, scorecardY, profile?.avatar ?? defaultAvatars[i], {
@@ -985,6 +1011,39 @@ export class Game extends Scene {
     return [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
   }
 
+  private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
+    const textureKey = `player-box-background-card-${playerIndex}-${width}x${height}`;
+    if (this.textures.exists(textureKey)) return textureKey;
+    const texture = this.textures.createCanvas(textureKey, width * 2, height * 2);
+    if (!texture) return sourceKey;
+    const source = this.textures.get(sourceKey).getSourceImage() as HTMLImageElement;
+    const context = texture.getContext();
+    const targetWidth = width * 2;
+    const targetHeight = height * 2;
+    const targetRatio = targetWidth / targetHeight;
+    const sourceRatio = source.width / source.height;
+    let sourceX = 0;
+    let sourceY = 0;
+    let sourceWidth = source.width;
+    let sourceHeight = source.height;
+    if (sourceRatio > targetRatio) {
+      sourceWidth = source.height * targetRatio;
+      sourceX = (source.width - sourceWidth) / 2;
+    } else {
+      sourceHeight = source.width / targetRatio;
+      sourceY = (source.height - sourceHeight) / 2;
+    }
+    context.clearRect(0, 0, targetWidth, targetHeight);
+    context.save();
+    context.beginPath();
+    context.roundRect(0, 0, targetWidth, targetHeight, 24);
+    context.clip();
+    context.drawImage(source, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
+    context.restore();
+    texture.refresh();
+    return textureKey;
+  }
+
 }
 
 function playerBoxImageTextureKey(playerIndex: number, dataUrl: string) {
@@ -993,4 +1052,12 @@ function playerBoxImageTextureKey(playerIndex: number, dataUrl: string) {
     hash = Math.imul(hash ^ dataUrl.charCodeAt(index), 16777619);
   }
   return `player-box-image-${playerIndex}-${(hash >>> 0).toString(36)}`;
+}
+
+function playerBoxBackgroundTextureKey(playerIndex: number, dataUrl: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < dataUrl.length; index += 1) {
+    hash = Math.imul(hash ^ dataUrl.charCodeAt(index), 16777619);
+  }
+  return `player-box-background-image-${playerIndex}-${(hash >>> 0).toString(36)}`;
 }
