@@ -6,8 +6,8 @@ export function openGameGuide(scene: Phaser.Scene) {
   const layer = scene.add.container(0, 0).setDepth(10_000);
   const centerX = GAME_WINDOW_WIDTH / 2;
   const centerY = GAME_WINDOW_HEIGHT / 2;
-  const panelWidth = 850;
-  const panelHeight = 1_230;
+  const panelWidth = 820;
+  const panelHeight = 940;
   const panelLeft = centerX - panelWidth / 2;
   const panelTop = centerY - panelHeight / 2;
   const add = <T extends Phaser.GameObjects.GameObject>(object: T) => {
@@ -25,35 +25,35 @@ export function openGameGuide(scene: Phaser.Scene) {
   add(fitGameText(addGameText(scene, centerX, panelTop + 65, "게임 방법", {
     color: "#24443b", fontSize: 31, fontStyle: "bold",
   }).setOrigin(0.5), 650, 58));
-  add(fitGameText(addGameText(scene, centerX, panelTop + 116, "조작법부터 점수와 아이템 규칙까지", {
+  add(fitGameText(addGameText(scene, centerX, panelTop + 112, "조작 · 점수 · 아이템 규칙", {
     color: "#73786f", fontSize: 15,
   }).setOrigin(0.5), 680, 34));
 
   const sections = [
     {
       title: "게임 목표",
-      body: "목표 홀을 차례로 공략하고, 다른 구슬을 잡아 마지막까지 살아남으세요.",
+      body: "구슬 하나만 남을 때까지 살아남으면 승리!",
     },
     {
       title: "구슬 조작",
-      body: "내 차례의 구슬을 누른 채 뒤로 당겼다가 놓으세요. 구슬은 당긴 방향의 반대로 발사되며, 더 멀리 당길수록 세집니다. 타이밍이 빗나가면 방향이 부채꼴 범위 안에서 무작위로 흔들립니다.",
+      body: "구슬을 뒤로 당겨 놓으세요. 멀리 당길수록 세게 나가고, 타이밍이 빗나가면 방향이 퍼집니다.",
     },
     {
       title: "홀과 점수",
-      body: "현재 목표 홀에 들어가면 100점을 얻고 다음 홀로 이동합니다. 일반 구슬끼리 부딪히면 움직이던 구슬은 목표 홀로 이동하지만, 이때는 홀 점수를 얻지 않습니다.",
+      body: "목표 홀 진입은 100점. 일반 구슬끼리 부딪히면 점수 없이 목표 홀로 이동합니다.",
     },
     {
-      title: "사자 구슬과 승리",
-      body: "맵의 마지막 홀까지 통과하면 사자 구슬이 됩니다. 사자 구슬이 상대 구슬을 잡으면 30점을 얻고 상대는 탈락합니다. 구슬 하나만 남으면 게임이 끝나며, 마지막 생존자가 승리합니다.",
+      title: "사자 구슬",
+      body: "마지막 홀을 통과하면 사자 구슬! 상대를 잡으면 30점, 잡힌 구슬은 탈락합니다.",
     },
     {
       title: "아이템",
-      body: "안정화 렌즈는 발사 방향 편차를 줄여 게임이 끝날 때까지 유지됩니다. 장애물 키트는 내 차례에 설치하며 게임이 끝날 때까지 남습니다. 장애물 관통은 선택한 한 번의 샷에 적용됩니다.",
+      body: "안정화 렌즈: 방향 편차 감소\n장애물 키트: 설치 후 계속 유지\n장애물 관통: 선택한 발사 1회 적용",
     },
   ];
 
-  const sectionTop = panelTop + 190;
-  const sectionHeight = 184;
+  const sectionTop = panelTop + 164;
+  const sectionHeight = 137;
   sections.forEach((section, index) => {
     const top = sectionTop + index * sectionHeight;
     if (index > 0) {
@@ -61,19 +61,19 @@ export function openGameGuide(scene: Phaser.Scene) {
       divider.lineStyle(1, 0xdce5dc, 1).lineBetween(panelLeft + 58, top - 20, panelLeft + panelWidth - 58, top - 20);
       add(divider);
     }
-    add(fitGameText(addGameText(scene, panelLeft + 62, top, section.title, {
-      color: "#315b46", fontSize: 19, fontStyle: "bold",
-    }).setOrigin(0, 0), 720, 38));
-    add(fitGameText(addGameText(scene, panelLeft + 62, top + 42, section.body, {
-      color: "#43534a", fontSize: 15, lineSpacing: 5, wordWrap: { width: 720 },
-    }).setOrigin(0, 0), 720, 120));
+    add(fitGameText(addGameText(scene, panelLeft + 58, top, section.title, {
+      color: "#315b46", fontSize: 18, fontStyle: "bold",
+    }).setOrigin(0, 0), 700, 34));
+    add(fitGameText(addGameText(scene, panelLeft + 58, top + 36, section.body, {
+      color: "#43534a", fontSize: 14, lineSpacing: 4, wordWrap: { width: 700 },
+    }).setOrigin(0, 0), 700, 78));
   });
 
-  const closeButton = scene.add.rectangle(centerX, panelTop + panelHeight - 48, 210, 56, 0x345640, 1)
+  const closeButton = scene.add.rectangle(centerX, panelTop + panelHeight - 43, 190, 52, 0x345640, 1)
     .setStrokeStyle(1, 0x24443b, 0.2)
     .setInteractive({ useHandCursor: true });
   add(closeButton);
-  add(addGameText(scene, centerX, panelTop + panelHeight - 48, "확인", {
+  add(addGameText(scene, centerX, panelTop + panelHeight - 43, "확인", {
     color: "#ffffff", fontSize: 16, fontStyle: "bold",
   }).setOrigin(0.5));
 
