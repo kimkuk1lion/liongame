@@ -6,6 +6,7 @@ export type SoundEffect =
   | "marbleHit"
   | "hole"
   | "capture"
+  | "item"
   | "turn"
   | "gameOver"
   | "ui";
@@ -116,6 +117,10 @@ export function playSoundEffect(effect: SoundEffect) {
       tone(context, 392, 392, 0.2, "triangle", volume * 0.24);
       tone(context, 523, 523, 0.24, "triangle", volume * 0.22, 0.09);
       tone(context, 659, 659, 0.32, "sine", volume * 0.2, 0.18);
+      break;
+    case "item":
+      tone(context, 620, 980, 0.16, "sine", volume * 0.24);
+      tone(context, 880, 1240, 0.13, "triangle", volume * 0.13, 0.04);
       break;
     case "turn":
       tone(context, 560, 740, 0.09, "sine", volume * 0.16);

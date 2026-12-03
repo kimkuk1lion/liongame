@@ -16,6 +16,7 @@ import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "..
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
+import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
 import { addGameText, fitGameText } from "../uiText";
 
@@ -328,6 +329,10 @@ export class Game extends Scene {
     const holeImages: Phaser.GameObjects.Image[] = [];
     const obstacleImages: Phaser.GameObjects.Image[] = [];
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
+    const installedObstacleImages: Phaser.GameObjects.Image[] = [];
+    const pickupVisuals = new Map<string, { base: Phaser.GameObjects.Arc; icon: Phaser.GameObjects.Text; label: Phaser.GameObjects.Text }>();
+    let renderedInstalledObstacleCount = 0;
+    let phaseThroughMarbleIndex: number | null = null;
     let renderedMapIndex = -1;
 
     board.add([background, terrain, pullLine, launchLine, aimFan, descriptionText, targetHoleMarker, turnMarker]);
@@ -336,9 +341,15 @@ export class Game extends Scene {
     let gameRecordSaved = false;
     let runComputerTurn: ((turn: number) => void) | null = null;
     let onlineDeparturePending = false;
+    let armedItem: GameItemType | null = null;
+    let placementMode = false;
+    let refreshItemHud: () => void = () => {};
+    const placementPreview = this.add.graphics().setDepth(4).setVisible(false);
+    board.add(placementPreview);
     const system = new System(
       this.initialPlayerCount,
       (args) => {
+        if (args.state !== "moving") phaseThroughMarbleIndex = null;
         if (marbleImages.length === 0) {
           args.marbles.forEach((marble) => {
             marbleShadows.push(this.add.ellipse(0, 0, 31 * GAME_SCALE, 13 * GAME_SCALE, 0x07100d, 0.42).setDepth(0.4));
@@ -361,6 +372,44 @@ export class Game extends Scene {
             holeImages.push(this.add.image(hole.x, hole.y, "kenney-hole").setDisplaySize(68 * GAME_SCALE, 68 * GAME_SCALE));
           });
           board.add([...holeImages, ...marbleShadows, ...marbleShellImages, ...marbleImages, ...marbleLabelTexts]);
+        }
+
+        if (pickupVisuals.size === 0) {
+          args.itemPickups.forEach((pickup) => {
+            const detail = GAME_ITEM_DETAILS[pickup.type];
+            const base = this.add.circle(pickup.x, pickup.y, 24 * GAME_SCALE, detail.color, 0.94)
+              .setStrokeStyle(3 * GAME_SCALE, 0xffffff, 0.92)
+              .setDepth(-20);
+            const icon = addGameText(this, pickup.x, pickup.y - 1, detail.icon, {
+              color: "#ffffff", fontSize: 27, fontStyle: "bold", stroke: "#26332e", strokeThickness: 3,
+            }).setOrigin(0.5).setDepth(-19);
+            const label = addGameText(this, pickup.x, pickup.y + 32 * GAME_SCALE, detail.name, {
+              color: "#ffffff", fontSize: 11, fontStyle: "bold", backgroundColor: "#243b31",
+              padding: { x: 5, y: 3 },
+            }).setOrigin(0.5).setDepth(-18);
+            pickupVisuals.set(pickup.id, { base, icon, label });
+            board.add([base, icon, label]);
+          });
+        }
+        args.itemPickups.forEach((pickup) => {
+          const visuals = pickupVisuals.get(pickup.id);
+          if (visuals) [visuals.base, visuals.icon, visuals.label].forEach((object) => object.setVisible(!pickup.collected));
+        });
+
+        if (args.installedObstacles.length > renderedInstalledObstacleCount) {
+          args.installedObstacles.slice(renderedInstalledObstacleCount).forEach((obstacle) => {
+            const x = obstacle.x - obstacle.width / 2;
+            const y = obstacle.y - obstacle.height / 2;
+            terrain.fillStyle(0x17231d, 0.32).fillRoundedRect(x + 2, y + 5, obstacle.width, obstacle.height, 5);
+            const horizontal = obstacle.width >= obstacle.height;
+            const image = this.add.image(obstacle.x, obstacle.y, `obstacle-${args.map.obstacleMaterial}`)
+              .setDisplaySize(horizontal ? obstacle.height : obstacle.width, horizontal ? obstacle.width : obstacle.height)
+              .setRotation(horizontal ? Math.PI / 2 : 0)
+              .setDepth(-39);
+            installedObstacleImages.push(image);
+            board.add(image);
+          });
+          renderedInstalledObstacleCount = args.installedObstacles.length;
         }
 
         if (renderedMapIndex !== args.mapIndex) {
@@ -474,13 +523,14 @@ export class Game extends Scene {
           marbleShellImages[i].setPosition(marble.x, marble.y).setAlpha(marble.alive ? 1 : 0);
           image.setPosition(marble.x, marble.y);
           image.setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion));
-          image.setAlpha(marble.alive ? 1 : 0);
+          image.setAlpha(marble.alive ? (phaseThroughMarbleIndex === i ? 0.58 : 1) : 0);
 
           const label = marbleLabelTexts[i];
           label.setPosition(marble.x - 6, marble.y - 8);
           label.setText(`${marble.id + 1}`);
           label.setAlpha(marble.alive ? (myTurn ? 1 : 0.3) : 0);
         });
+        refreshItemHud();
       },
       {
         initialMapIndex: this.initialMapIndex,
@@ -514,7 +564,8 @@ export class Game extends Scene {
       room.onShot((shot: OnlineShot) => {
         if (this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== shot.playerId) return;
         if (shot.playerId === room.playerId) return;
-        system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit);
+        phaseThroughMarbleIndex = shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
+        system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, shot.usedItem);
       });
       room.onSnapshot((snapshot) => { system.applyOnlineSnapshot(snapshot); });
       room.onClosed(() => {
@@ -731,6 +782,103 @@ export class Game extends Scene {
         this.scene.start("Lobby");
       });
 
+    addPanel(sideX, 1260, 148, 500);
+    addGameText(this, sideX, 1015, "아이템", {
+      color: "#39483d", fontSize: 18, fontStyle: "bold",
+    }).setOrigin(0.5);
+    const itemHint = addGameText(this, sideX, 1050, "구슬로 맵의 아이템을 획득하세요", {
+      color: "#73786f", fontSize: 11, align: "center", wordWrap: { width: 138 },
+    }).setOrigin(0.5);
+    const itemRows = new Map<GameItemType, {
+      background: Phaser.GameObjects.NineSlice;
+      icon: Phaser.GameObjects.Text;
+      name: Phaser.GameObjects.Text;
+      status: Phaser.GameObjects.Text;
+      hitArea: Phaser.GameObjects.Rectangle;
+    }>();
+    const itemRowY: Record<GameItemType, number> = {
+      "stability-lens": 1122,
+      "obstacle-kit": 1260,
+      "phase-shot": 1398,
+    };
+    (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type) => {
+      const detail = GAME_ITEM_DETAILS[type];
+      const y = itemRowY[type];
+      const background = this.add.nineslice(sideX, y, "game-ui-panel", undefined, 138, 112, 16, 16, 16, 16)
+        .setTint(0xf5faf7);
+      const icon = addGameText(this, sideX, y - 30, detail.icon, {
+        color: `#${detail.color.toString(16).padStart(6, "0")}`, fontSize: 25, fontStyle: "bold",
+      }).setOrigin(0.5);
+      const name = fitGameText(addGameText(this, sideX, y - 2, detail.name, {
+        color: "#25352d", fontSize: 13, fontStyle: "bold",
+      }).setOrigin(0.5), 124, 22);
+      const status = fitGameText(addGameText(this, sideX, y + 28, "맵에서 획득", {
+        color: "#73786f", fontSize: 10, align: "center",
+      }).setOrigin(0.5), 124, 20);
+      const hitArea = this.add.rectangle(sideX, y, 138, 112, 0xffffff, 0.001)
+        .setInteractive({ useHandCursor: type !== "stability-lens" });
+      hitArea.on("pointerdown", () => {
+        if (type === "stability-lens" || !canUseCurrentTurn()) return;
+        if (!system.getCurrentItems().includes(type)) return;
+        playSoundEffect("ui");
+        if (type === "obstacle-kit") {
+          placementMode = !placementMode;
+          armedItem = null;
+          placementPreview.clear().setVisible(false);
+        } else {
+          armedItem = armedItem === type ? null : type;
+          placementMode = false;
+          placementPreview.clear().setVisible(false);
+        }
+        refreshItemHud();
+      });
+      itemRows.set(type, { background, icon, name, status, hitArea });
+    });
+
+    const canUseCurrentTurn = () => {
+      const snapshot = system.getOnlineSnapshot();
+      return snapshot.state === "wait_move" && !onlineDeparturePending &&
+        !this.computerPlayerIds.includes(snapshot.turn) &&
+        (!this.onlineRoom || this.onlinePlayerIds[snapshot.turn] === this.onlineRoom.playerId);
+    };
+    const cancelItemPlacement = () => {
+      if (!placementMode) return;
+      placementMode = false;
+      placementPreview.clear().setVisible(false);
+      refreshItemHud();
+    };
+    this.input.keyboard?.on("keydown-ESC", cancelItemPlacement);
+    this.events.once("shutdown", () => this.input.keyboard?.off("keydown-ESC", cancelItemPlacement));
+    refreshItemHud = () => {
+      const items = system.getCurrentItems();
+      const activeTurn = canUseCurrentTurn();
+      const hasLens = system.hasCurrentStabilityLens();
+      const lensRow = itemRows.get("stability-lens")!;
+      lensRow.status.setText(hasLens ? "방향 편차 절반 · 지속" : "방향 편차 절반");
+      lensRow.status.setColor(hasLens ? "#267c59" : "#73786f");
+      lensRow.background.setTint(hasLens ? 0xdff3e9 : 0xf5faf7);
+      ( ["obstacle-kit", "phase-shot"] as const).forEach((type) => {
+        const row = itemRows.get(type)!;
+        const owned = items.includes(type);
+        const selected = type === "obstacle-kit" ? placementMode : armedItem === type;
+        row.status.setText(!owned
+          ? type === "obstacle-kit" ? "설치 후 계속 유지" : "장애물 통과 · 1회"
+          : !activeTurn ? "내 차례에 사용"
+            : type === "obstacle-kit"
+              ? selected ? "설치할 곳을 누르세요" : "눌러서 설치 위치 선택"
+              : selected ? "선택됨 · 발사 시 사용" : "눌러서 이번 샷에 사용");
+        row.status.setColor(selected ? "#176443" : owned ? "#315b54" : "#73786f");
+        row.background.setTint(selected ? 0xd0f0df : owned ? 0xe8f3ee : 0xf5faf7);
+        row.background.setAlpha(owned || selected ? 1 : 0.72);
+      });
+      itemHint.setText(placementMode
+        ? "초록 표시가 뜨는 곳을 눌러 설치하세요"
+        : armedItem === "phase-shot"
+          ? "이번 샷은 장애물을 통과합니다"
+          : activeTurn ? "아이템은 구슬 이동 전에 사용하세요" : "현재 차례의 보유 아이템");
+      itemHint.setColor(placementMode || armedItem ? "#267c59" : "#73786f");
+    };
+
     addGameText(this,
         GAME_WINDOW_WIDTH / 2,
         boardY + GAME_HEIGHT + GAME_BOTTOM_MARGIN / 2,
@@ -784,7 +932,8 @@ export class Game extends Scene {
       pullLine.setTo(dragOrigin.x, dragOrigin.y, point.x, point.y);
       launchLine.setTo(dragOrigin.x, dragOrigin.y, dragOrigin.x - pullX, dragOrigin.y - pullY);
       const intendedAngle = Math.atan2(-pullY, -pullX);
-      const { error, spread } = getTiming(performance.now(), forcedSpread);
+      const { error, spread: timingSpread } = getTiming(performance.now(), forcedSpread);
+      const spread = system.hasCurrentStabilityLens() ? timingSpread * 0.5 : timingSpread;
       const fanPoints = [{ x: dragOrigin.x, y: dragOrigin.y }];
       const fanRadius = 110;
       const fanSteps = 16;
@@ -815,6 +964,17 @@ export class Game extends Scene {
       if (this.computerPlayerIds.includes(system.getOnlineSnapshot().turn)) return;
       if (this.onlineRoom && this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== this.onlineRoom.playerId) return;
       const point = toBoardPoint(pointer);
+      if (placementMode) {
+        if (point.x >= 0 && point.x <= GAME_WIDTH && point.y >= 0 && point.y <= GAME_HEIGHT) {
+          if (system.placeObstacle(point.x, point.y)) {
+            placementMode = false;
+            placementPreview.clear().setVisible(false);
+            refreshItemHud();
+            if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
+          }
+        }
+        return;
+      }
       dragOrigin = system.getDraggableMarblePosition(point.x, point.y);
       if (!dragOrigin) {
         return;
@@ -831,6 +991,20 @@ export class Game extends Scene {
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
       if (onlineDeparturePending) return;
       if (computerAnimating) return;
+      if (placementMode) {
+        const point = toBoardPoint(pointer);
+        placementPreview.clear();
+        if (point.x >= 0 && point.x <= GAME_WIDTH && point.y >= 0 && point.y <= GAME_HEIGHT) {
+          placementPreview
+            .fillStyle(system.canPlaceObstacle(point.x, point.y) ? 0x43df91 : 0xff665a, 0.72)
+            .fillRoundedRect(point.x - 31 * GAME_SCALE, point.y - 8 * GAME_SCALE,
+              62 * GAME_SCALE, 16 * GAME_SCALE, 6 * GAME_SCALE)
+            .setVisible(true);
+        } else {
+          placementPreview.setVisible(false);
+        }
+        return;
+      }
       if (pointer.isDown) {
         lastPointer = pointer;
         showDrag(pointer);
@@ -853,6 +1027,7 @@ export class Game extends Scene {
       launchLine.setVisible(false);
       aimFan.clear().setVisible(false);
       timingMeter.setVisible(false);
+      const usedItem = armedItem;
       if (this.onlineRoom) {
         const randomUnit = Math.random();
         const shot: OnlineShot = {
@@ -861,14 +1036,20 @@ export class Game extends Scene {
           directionY: launchY,
           spreadRadians: spread,
           randomUnit,
+          usedItem: usedItem ?? undefined,
         };
         this.onlineLocalShotPending = true;
         void this.onlineRoom.sendShot(shot).then((sent) => {
-          if (sent) system.launchMarble(launchX, launchY, spread, randomUnit);
-          else this.onlineLocalShotPending = false;
+          if (sent) {
+            phaseThroughMarbleIndex = usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
+            if (system.launchMarble(launchX, launchY, spread, randomUnit, usedItem ?? undefined)) armedItem = null;
+            refreshItemHud();
+          } else this.onlineLocalShotPending = false;
         });
       } else {
-        system.launchMarble(launchX, launchY, spread);
+        phaseThroughMarbleIndex = usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
+        if (system.launchMarble(launchX, launchY, spread, Math.random(), usedItem ?? undefined)) armedItem = null;
+        refreshItemHud();
       }
     };
 
@@ -881,8 +1062,10 @@ export class Game extends Scene {
       if (snapshot.state !== "wait_move" || snapshot.turn !== turn) return;
       const marble = snapshot.marbles[turn];
       const origin = system.getDraggableMarblePosition(marble.x, marble.y);
-      const shot = system.chooseAiShot(this.aiDifficulty);
+      const usePhaseShot = system.shouldAiUsePhaseShot();
+      const shot = system.chooseAiShot(this.aiDifficulty, usePhaseShot);
       if (!origin || !shot) return;
+      const usedItem = usePhaseShot ? "phase-shot" : undefined;
 
       computerAnimating = true;
       dragOrigin = origin;
@@ -911,7 +1094,8 @@ export class Game extends Scene {
           launchLine.setVisible(false);
           aimFan.clear().setVisible(false);
           timingMeter.setVisible(false);
-          system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit);
+          phaseThroughMarbleIndex = usedItem === "phase-shot" ? turn : null;
+          system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, usedItem);
         },
       });
     };

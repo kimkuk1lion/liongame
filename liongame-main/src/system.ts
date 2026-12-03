@@ -1,8 +1,9 @@
 import { Marble, SCORE_RULES } from "./game/Marble";
 import { chooseAiShot, type AiDifficulty, type AiShot } from "./game/ai";
-import { GAME_SCALE, GAME_WIDTH } from "./constants";
+import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "./constants";
 import type { SoundEffect } from "./game/audio";
 import { GAME_MAPS, type GameMap, type Hole } from "./game/maps";
+import { GAME_ITEM_SPAWNS, type GameItemPickup, type GameItemType } from "./game/items";
 
 type RenderArgs = {
   turn: number;
@@ -12,6 +13,10 @@ type RenderArgs = {
   mapIndex: number;
   obstaclesEnabled: boolean;
   state: State;
+  itemPickups: GameItemPickup[];
+  playerItems: GameItemType[][];
+  stabilityLensOwners: boolean[];
+  installedObstacles: GameMap["obstacles"];
 };
 
 export type SavedMarble = Pick<
@@ -20,11 +25,15 @@ export type SavedMarble = Pick<
 >;
 
 type SavedProgress = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   mapIndex: number;
   turn: number;
   hasStarted: boolean;
   marbles: SavedMarble[];
+  itemPickups?: GameItemPickup[];
+  playerItems?: GameItemType[][];
+  stabilityLensOwners?: boolean[];
+  installedObstacles?: GameMap["obstacles"];
 };
 
 export type GameSnapshot = {
@@ -34,6 +43,10 @@ export type GameSnapshot = {
   obstaclesEnabled: boolean;
   state: State;
   marbles: SavedMarble[];
+  itemPickups?: GameItemPickup[];
+  playerItems?: GameItemType[][];
+  stabilityLensOwners?: boolean[];
+  installedObstacles?: GameMap["obstacles"];
 };
 
 export type SystemOptions = {
@@ -53,6 +66,9 @@ const HOLE_RADIUS = (35 / 2) * GAME_SCALE;
 const PHYSICS_STEP_MS = 1000 / 60;
 const DRAG_PICKUP_RADIUS = 30 * GAME_SCALE;
 const MIN_PULL_DISTANCE = 5 * GAME_SCALE;
+const ITEM_PICKUP_RADIUS = 28 * GAME_SCALE;
+const INSTALLED_OBSTACLE_WIDTH = 58 * GAME_SCALE;
+const INSTALLED_OBSTACLE_HEIGHT = 14 * GAME_SCALE;
 const SAVE_KEY = "liongame.progress.v1";
 
 export class System {
@@ -66,6 +82,10 @@ export class System {
   private persistProgress: boolean;
   private physicsTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  private itemPickups: GameItemPickup[] = [];
+  private playerItems: GameItemType[][] = [];
+  private stabilityLensOwners: boolean[] = [];
+  private installedObstacles: GameMap["obstacles"] = [];
 
   constructor(
     private marbleCount: number,
@@ -80,6 +100,11 @@ export class System {
       this.mapIndex = initialMapIndex;
     }
     this.marbles = [];
+    this.itemPickups = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
+      .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit")
+      .map((pickup) => ({ ...pickup, collected: false }));
+    this.playerItems = Array.from({ length: marbleCount }, () => []);
+    this.stabilityLensOwners = Array.from({ length: marbleCount }, () => false);
     for (let i = 0; i < marbleCount; i += 1) {
       const startX = GAME_WIDTH / 2 + (i - (marbleCount - 1) / 2) * 105 * GAME_SCALE;
       this.marbles.push(new Marble(i, startX, 1200 * GAME_SCALE, false, 0, true, true));
@@ -109,9 +134,27 @@ export class System {
     return { x: marble.x, y: marble.y };
   }
 
-  chooseAiShot(difficulty: AiDifficulty): AiShot | null {
+  chooseAiShot(difficulty: AiDifficulty, ignoreObstacles = false): AiShot | null {
     if (this.state !== "wait_move" || !this.marbles[this.turn]?.alive) return null;
-    return chooseAiShot(this.marbles, this.turn, this.currentMap, this.obstaclesEnabled, difficulty);
+    const useObstacles = this.obstaclesEnabled && !ignoreObstacles;
+    const aiMap = useObstacles
+      ? { ...this.currentMap, obstacles: [...this.currentMap.obstacles, ...this.installedObstacles] }
+      : this.currentMap;
+    return chooseAiShot(this.marbles, this.turn, aiMap, useObstacles, difficulty);
+  }
+
+  shouldAiUsePhaseShot() {
+    if (!this.playerItems[this.turn]?.includes("phase-shot")) return false;
+    const marble = this.marbles[this.turn];
+    if (!marble) return false;
+    const target = marble.lion
+      ? this.marbles
+        .filter((candidate) => candidate.alive && !candidate.lion && !candidate.inHole && candidate.id !== marble.id)
+        .sort((a, b) => Math.hypot(a.x - marble.x, a.y - marble.y) - Math.hypot(b.x - marble.x, b.y - marble.y))[0]
+      : this.currentMap.holes[marble.hole];
+    if (!target) return false;
+    const obstacles = this.obstaclesEnabled ? [...this.currentMap.obstacles, ...this.installedObstacles] : [];
+    return obstacles.some((obstacle) => segmentIntersectsObstacle(marble.x, marble.y, target.x, target.y, obstacle));
   }
 
   selectMap(mapIndex: number) {
@@ -122,12 +165,22 @@ export class System {
       return false;
     }
     this.mapIndex = mapIndex;
+    this.itemPickups = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
+      .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit")
+      .map((pickup) => ({ ...pickup, collected: false }));
+    this.installedObstacles = [];
     this.saveProgress();
     this.render();
     return true;
   }
 
-  launchMarble(directionX: number, directionY: number, spreadRadians = 0, randomUnit = Math.random()) {
+  launchMarble(
+    directionX: number,
+    directionY: number,
+    spreadRadians = 0,
+    randomUnit = Math.random(),
+    usedItem?: GameItemType,
+  ) {
     if (this.state !== "wait_move") {
       return false;
     }
@@ -136,8 +189,12 @@ export class System {
     }
 
     const marble = this.marbles[this.turn];
-    if (!marble.alive || !marble.launchFromPull(directionX, directionY, spreadRadians, randomUnit)) {
-      return false;
+    if (!marble.alive || (usedItem && (usedItem !== "phase-shot" || !this.playerItems[this.turn]?.includes(usedItem)))) return false;
+    const adjustedSpread = this.stabilityLensOwners[this.turn] ? spreadRadians * 0.5 : spreadRadians;
+    if (!marble.launchFromPull(directionX, directionY, adjustedSpread, randomUnit)) return false;
+    if (usedItem) {
+      this.playerItems[this.turn] = this.playerItems[this.turn].filter((item) => item !== usedItem);
+      this.onSoundEffect?.("item");
     }
     this.onSoundEffect?.("launch");
 
@@ -150,8 +207,9 @@ export class System {
       if (this.stopped) {
         return;
       }
-      const obstacles = this.obstaclesEnabled ? this.currentMap.obstacles : [];
-      const isMoving = marble.step(obstacles, () => this.onSoundEffect?.("bounce"));
+      const obstacles = this.obstaclesEnabled ? [...this.currentMap.obstacles, ...this.installedObstacles] : [];
+      const isMoving = marble.step(obstacles, () => this.onSoundEffect?.("bounce"), usedItem === "phase-shot");
+      this.collectItems(marble);
       if (this.checkCollision(marble)) {
         this.finishTurn();
         this.saveProgress();
@@ -169,6 +227,44 @@ export class System {
       this.render();
     };
     f();
+    return true;
+  }
+
+  getCurrentItems() {
+    return [...(this.playerItems[this.turn] ?? [])];
+  }
+
+  hasCurrentStabilityLens() {
+    return this.stabilityLensOwners[this.turn] ?? false;
+  }
+
+  canPlaceObstacle(x: number, y: number) {
+    if (this.state !== "wait_move" || !this.obstaclesEnabled || !this.playerItems[this.turn]?.includes("obstacle-kit")) {
+      return false;
+    }
+    const minEdge = 46 * GAME_SCALE;
+    if (x < minEdge || x > GAME_WIDTH - minEdge || y < minEdge || y > GAME_HEIGHT - minEdge) return false;
+    const placed = { x, y, width: INSTALLED_OBSTACLE_WIDTH, height: INSTALLED_OBSTACLE_HEIGHT };
+    const obstacles = [...this.currentMap.obstacles, ...this.installedObstacles];
+    if (obstacles.some((obstacle) => rectanglesOverlap(placed, obstacle, 12 * GAME_SCALE))) return false;
+    if (this.currentMap.holes.some((hole) => Math.hypot(hole.x - x, hole.y - y) < 64 * GAME_SCALE)) return false;
+    if (this.marbles.some((marble) => marble.alive && !marble.inHole && Math.hypot(marble.x - x, marble.y - y) < 62 * GAME_SCALE)) return false;
+    return true;
+  }
+
+  placeObstacle(x: number, y: number) {
+    if (!this.canPlaceObstacle(x, y)) return false;
+    this.installedObstacles.push({
+      id: `player-obstacle-${this.installedObstacles.length + 1}`,
+      x,
+      y,
+      width: INSTALLED_OBSTACLE_WIDTH,
+      height: INSTALLED_OBSTACLE_HEIGHT,
+    });
+    this.playerItems[this.turn] = this.playerItems[this.turn].filter((item) => item !== "obstacle-kit");
+    this.onSoundEffect?.("item");
+    this.saveProgress();
+    this.render();
     return true;
   }
 
@@ -263,6 +359,22 @@ export class System {
     this.onSoundEffect?.("capture");
   }
 
+  private collectItems(marble: Marble) {
+    for (const pickup of this.itemPickups) {
+      if (pickup.collected || Math.hypot(marble.x - pickup.x, marble.y - pickup.y) > ITEM_PICKUP_RADIUS) continue;
+      if (pickup.type === "stability-lens") {
+        if (this.stabilityLensOwners[marble.id]) continue;
+        this.stabilityLensOwners[marble.id] = true;
+      } else {
+        const inventory = this.playerItems[marble.id];
+        if (inventory.includes(pickup.type)) continue;
+        inventory.push(pickup.type);
+      }
+      pickup.collected = true;
+      this.onSoundEffect?.("item");
+    }
+  }
+
   private restoreProgress() {
     const saved = readSavedProgress(this.marbleCount);
     if (!saved) {
@@ -275,13 +387,17 @@ export class System {
     saved.marbles.forEach((savedMarble, i) => {
       Object.assign(this.marbles[i], savedMarble);
     });
+    if (saved.itemPickups) this.itemPickups = saved.itemPickups.map((item) => ({ ...item }));
+    if (saved.playerItems?.length === this.marbleCount) this.playerItems = saved.playerItems.map((items) => [...items]);
+    if (saved.stabilityLensOwners?.length === this.marbleCount) this.stabilityLensOwners = [...saved.stabilityLensOwners];
+    if (saved.installedObstacles) this.installedObstacles = saved.installedObstacles.map((obstacle) => ({ ...obstacle }));
   }
 
   private saveProgress() {
     if (!this.persistProgress) return;
     try {
       const saved: SavedProgress = {
-        version: 2,
+        version: 3,
         mapIndex: this.mapIndex,
         turn: this.turn,
         hasStarted: this.hasStarted,
@@ -295,6 +411,10 @@ export class System {
           inHole,
           score,
         })),
+        itemPickups: this.itemPickups.map((item) => ({ ...item })),
+        playerItems: this.playerItems.map((items) => [...items]),
+        stabilityLensOwners: [...this.stabilityLensOwners],
+        installedObstacles: this.installedObstacles.map((obstacle) => ({ ...obstacle })),
       };
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
     } catch {
@@ -329,6 +449,10 @@ export class System {
       mapIndex: this.mapIndex,
       obstaclesEnabled: this.obstaclesEnabled,
       state: this.state,
+      itemPickups: this.itemPickups.map((item) => ({ ...item })),
+      playerItems: this.playerItems.map((items) => [...items]),
+      stabilityLensOwners: [...this.stabilityLensOwners],
+      installedObstacles: this.installedObstacles.map((obstacle) => ({ ...obstacle })),
     });
   }
 
@@ -342,6 +466,10 @@ export class System {
       marbles: this.marbles.map(({ id, x, y, lion, hole, alive, inHole, score }) => ({
         id, x, y, lion, hole, alive, inHole, score,
       })),
+      itemPickups: this.itemPickups.map((item) => ({ ...item })),
+      playerItems: this.playerItems.map((items) => [...items]),
+      stabilityLensOwners: [...this.stabilityLensOwners],
+      installedObstacles: this.installedObstacles.map((obstacle) => ({ ...obstacle })),
     };
   }
 
@@ -363,6 +491,10 @@ export class System {
     this.obstaclesEnabled = snapshot.obstaclesEnabled;
     this.state = snapshot.state;
     snapshot.marbles.forEach((marble, index) => Object.assign(this.marbles[index], marble));
+    if (snapshot.itemPickups) this.itemPickups = snapshot.itemPickups.map((item) => ({ ...item }));
+    if (snapshot.playerItems?.length === this.marbleCount) this.playerItems = snapshot.playerItems.map((items) => [...items]);
+    if (snapshot.stabilityLensOwners?.length === this.marbleCount) this.stabilityLensOwners = [...snapshot.stabilityLensOwners];
+    if (snapshot.installedObstacles) this.installedObstacles = snapshot.installedObstacles.map((obstacle) => ({ ...obstacle }));
     this.render();
     return true;
   }
@@ -435,7 +567,7 @@ function isSavedProgress(value: unknown): value is SavedProgress {
 
   const saved = value as Partial<SavedProgress>;
   return (
-    (saved.version === 1 || saved.version === 2) &&
+    (saved.version === 1 || saved.version === 2 || saved.version === 3) &&
     Number.isInteger(saved.mapIndex) &&
     Number.isInteger(saved.turn) &&
     typeof saved.hasStarted === "boolean" &&
@@ -463,5 +595,37 @@ function isSavedProgress(value: unknown): value is SavedProgress {
 function collision(x1: number, y1: number, x2: number, y2: number, d1: number, d2: number) {
   const distance = Math.sqrt(Math.pow(x1 - x2, 2) + Math.pow(y1 - y2, 2));
   return distance <= d1 + d2;
+}
+
+function rectanglesOverlap(
+  first: { x: number; y: number; width: number; height: number },
+  second: { x: number; y: number; width: number; height: number },
+  padding = 0,
+) {
+  return Math.abs(first.x - second.x) < (first.width + second.width) / 2 + padding &&
+    Math.abs(first.y - second.y) < (first.height + second.height) / 2 + padding;
+}
+
+function segmentIntersectsObstacle(x1: number, y1: number, x2: number, y2: number, obstacle: GameMap["obstacles"][number]) {
+  const left = obstacle.x - obstacle.width / 2;
+  const right = obstacle.x + obstacle.width / 2;
+  const top = obstacle.y - obstacle.height / 2;
+  const bottom = obstacle.y + obstacle.height / 2;
+  let min = 0;
+  let max = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  for (const [origin, delta, low, high] of [[x1, dx, left, right], [y1, dy, top, bottom]] as const) {
+    if (Math.abs(delta) < 1e-4) {
+      if (origin < low || origin > high) return false;
+      continue;
+    }
+    const near = (low - origin) / delta;
+    const far = (high - origin) / delta;
+    min = Math.max(min, Math.min(near, far));
+    max = Math.min(max, Math.max(near, far));
+    if (min > max) return false;
+  }
+  return max > 0 && min < 1;
 }
 

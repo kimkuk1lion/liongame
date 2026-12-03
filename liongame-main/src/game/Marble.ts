@@ -41,7 +41,7 @@ export class Marble {
     return true;
   }
 
-  step(obstacles: readonly MapObstacle[] = [], onBounce?: (type: "wall" | "obstacle") => void) {
+  step(obstacles: readonly MapObstacle[] = [], onBounce?: (type: "wall" | "obstacle") => void, phaseThroughObstacles = false) {
     if (!this.alive || this.inHole) {
       return false;
     }
@@ -49,7 +49,7 @@ export class Marble {
     this.x += this.velocityX;
     this.y += this.velocityY;
     const hitWall = this.bounceAtWalls();
-    const hitObstacle = this.bounceAtObstacles(obstacles);
+    const hitObstacle = phaseThroughObstacles ? false : this.bounceAtObstacles(obstacles);
     if (hitWall) onBounce?.("wall");
     if (hitObstacle) onBounce?.("obstacle");
 

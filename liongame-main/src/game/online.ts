@@ -2,6 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { GameSnapshot } from "../system";
 import type { MarbleAppearance } from "./settings";
 import type { PlayerProfile } from "./profile";
+import type { GameItemType } from "./items";
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
 export type OnlinePlayer = {
@@ -26,6 +27,7 @@ export type OnlineShot = {
   directionY: number;
   spreadRadians: number;
   randomUnit: number;
+  usedItem?: GameItemType;
 };
 
 export type OnlineRestartInfo = {
