@@ -174,13 +174,6 @@ export class Game extends Scene {
       .nineslice(x, y, "game-ui-panel", undefined, width, height, 18, 18, 18, 18)
       .setTint(0xf5faf7);
     const sideX = GAME_WINDOW_WIDTH - 80;
-    addPanel(sideX, 390, 148, 200);
-    addGameText(this, sideX, 310, "샷", {
-      color: "#39483d", fontSize: 16, fontStyle: "bold",
-    }).setOrigin(0.5);
-    addGameText(this, sideX - 56, 350, "당겨서 놓기\n반대 방향 발사\n\n파랑 · 당김\n초록 · 발사", {
-      color: "#73786f", fontSize: 12, lineSpacing: 6, wordWrap: { width: 122 },
-    });
     const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
     const scorecardHeight = 72;
     const scorecardGap = 12;
@@ -782,12 +775,15 @@ export class Game extends Scene {
         this.scene.start("Lobby");
       });
 
-    addPanel(sideX, 1260, 148, 500);
-    addGameText(this, sideX, 1015, "아이템", {
+    addPanel(sideX, 390, 148, 200);
+    addGameText(this, sideX, 310, "보유 아이템", {
       color: "#39483d", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0.5);
-    const itemHint = addGameText(this, sideX, 1050, "구슬로 맵의 아이템을 획득하세요", {
-      color: "#73786f", fontSize: 11, align: "center", wordWrap: { width: 138 },
+    const itemHint = addGameText(this, sideX, 337, "현재 차례 플레이어", {
+      color: "#73786f", fontSize: 10, align: "center", wordWrap: { width: 138 },
+    }).setOrigin(0.5);
+    const emptyItemsText = addGameText(this, sideX, 405, "보유 아이템 없음", {
+      color: "#73786f", fontSize: 12, align: "center",
     }).setOrigin(0.5);
     const itemRows = new Map<GameItemType, {
       background: Phaser.GameObjects.NineSlice;
@@ -797,25 +793,25 @@ export class Game extends Scene {
       hitArea: Phaser.GameObjects.Rectangle;
     }>();
     const itemRowY: Record<GameItemType, number> = {
-      "stability-lens": 1122,
-      "obstacle-kit": 1260,
-      "phase-shot": 1398,
+      "stability-lens": 363,
+      "obstacle-kit": 411,
+      "phase-shot": 459,
     };
     (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type) => {
       const detail = GAME_ITEM_DETAILS[type];
       const y = itemRowY[type];
-      const background = this.add.nineslice(sideX, y, "game-ui-panel", undefined, 138, 112, 16, 16, 16, 16)
+      const background = this.add.nineslice(sideX, y, "game-ui-panel", undefined, 132, 42, 12, 12, 12, 12)
         .setTint(0xf5faf7);
-      const icon = addGameText(this, sideX, y - 30, detail.icon, {
-        color: `#${detail.color.toString(16).padStart(6, "0")}`, fontSize: 25, fontStyle: "bold",
+      const icon = addGameText(this, sideX - 48, y, detail.icon, {
+        color: `#${detail.color.toString(16).padStart(6, "0")}`, fontSize: 20, fontStyle: "bold",
       }).setOrigin(0.5);
-      const name = fitGameText(addGameText(this, sideX, y - 2, detail.name, {
-        color: "#25352d", fontSize: 13, fontStyle: "bold",
-      }).setOrigin(0.5), 124, 22);
-      const status = fitGameText(addGameText(this, sideX, y + 28, "맵에서 획득", {
-        color: "#73786f", fontSize: 10, align: "center",
-      }).setOrigin(0.5), 124, 20);
-      const hitArea = this.add.rectangle(sideX, y, 138, 112, 0xffffff, 0.001)
+      const name = fitGameText(addGameText(this, sideX + 4, y - 7, detail.name, {
+        color: "#25352d", fontSize: 11, fontStyle: "bold",
+      }).setOrigin(0, 0.5), 88, 20);
+      const status = fitGameText(addGameText(this, sideX + 4, y + 10, "보유 중", {
+        color: "#73786f", fontSize: 9, align: "left",
+      }).setOrigin(0, 0.5), 88, 16);
+      const hitArea = this.add.rectangle(sideX, y, 132, 42, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: type !== "stability-lens" });
       hitArea.on("pointerdown", () => {
         if (type === "stability-lens" || !canUseCurrentTurn()) return;
@@ -854,28 +850,40 @@ export class Game extends Scene {
       const activeTurn = canUseCurrentTurn();
       const hasLens = system.hasCurrentStabilityLens();
       const lensRow = itemRows.get("stability-lens")!;
-      lensRow.status.setText(hasLens ? "방향 편차 절반 · 지속" : "방향 편차 절반");
+      lensRow.status.setText("방향 편차 절반 · 지속");
       lensRow.status.setColor(hasLens ? "#267c59" : "#73786f");
       lensRow.background.setTint(hasLens ? 0xdff3e9 : 0xf5faf7);
+      lensRow.background.setVisible(hasLens);
+      lensRow.icon.setVisible(hasLens);
+      lensRow.name.setVisible(hasLens);
+      lensRow.status.setVisible(hasLens);
+      lensRow.hitArea.setVisible(hasLens);
+      let visibleItems = hasLens ? 1 : 0;
       ( ["obstacle-kit", "phase-shot"] as const).forEach((type) => {
         const row = itemRows.get(type)!;
         const owned = items.includes(type);
         const selected = type === "obstacle-kit" ? placementMode : armedItem === type;
+        if (owned) visibleItems += 1;
         row.status.setText(!owned
           ? type === "obstacle-kit" ? "설치 후 계속 유지" : "장애물 통과 · 1회"
           : !activeTurn ? "내 차례에 사용"
             : type === "obstacle-kit"
               ? selected ? "설치할 곳을 누르세요" : "눌러서 설치 위치 선택"
-              : selected ? "선택됨 · 발사 시 사용" : "눌러서 이번 샷에 사용");
+              : selected ? "선택됨 · 이번 샷" : "눌러서 이번 샷에 사용");
         row.status.setColor(selected ? "#176443" : owned ? "#315b54" : "#73786f");
         row.background.setTint(selected ? 0xd0f0df : owned ? 0xe8f3ee : 0xf5faf7);
-        row.background.setAlpha(owned || selected ? 1 : 0.72);
+        row.background.setVisible(owned);
+        row.icon.setVisible(owned);
+        row.name.setVisible(owned);
+        row.status.setVisible(owned);
+        row.hitArea.setVisible(owned);
       });
+      emptyItemsText.setVisible(visibleItems === 0);
       itemHint.setText(placementMode
         ? "초록 표시가 뜨는 곳을 눌러 설치하세요"
         : armedItem === "phase-shot"
           ? "이번 샷은 장애물을 통과합니다"
-          : activeTurn ? "아이템은 구슬 이동 전에 사용하세요" : "현재 차례의 보유 아이템");
+          : activeTurn ? "아이템을 눌러 사용하세요" : "현재 차례 플레이어");
       itemHint.setColor(placementMode || armedItem ? "#267c59" : "#73786f");
     };
 
