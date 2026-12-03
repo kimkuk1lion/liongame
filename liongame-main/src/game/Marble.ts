@@ -1,11 +1,11 @@
-import { GAME_HEIGHT, GAME_WIDTH } from "../constants";
+import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../constants";
 import type { MapObstacle } from "./maps";
 
-const RADIUS = 25 / 2;
+const RADIUS = (25 / 2) * GAME_SCALE;
 const FRICTION = 0.975;
-const STOP_SPEED = 0.15;
-const MAX_SPEED = 24;
-const SPEED_PER_PULL_DISTANCE = 0.08;
+const STOP_SPEED = 0.15 * GAME_SCALE;
+const MAX_SPEED = 24 * GAME_SCALE;
+const SPEED_PER_PULL_DISTANCE = 0.08 * GAME_SCALE;
 
 export const SCORE_RULES = {
   holeEntry: 100,

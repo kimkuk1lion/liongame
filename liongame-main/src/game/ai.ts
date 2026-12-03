@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GAME_WIDTH } from "../constants";
+import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../constants";
 import { Marble, SCORE_RULES } from "./Marble";
 import { type GameMap, type MapObstacle } from "./maps";
 
@@ -11,8 +11,8 @@ export type AiShot = {
   randomUnit: number;
 };
 
-const MARBLE_RADIUS = 25 / 2;
-const HOLE_RADIUS = 35 / 2;
+const MARBLE_RADIUS = (25 / 2) * GAME_SCALE;
+const HOLE_RADIUS = (35 / 2) * GAME_SCALE;
 
 export function chooseAiShot(
   marbles: readonly Marble[],
@@ -49,7 +49,7 @@ export function chooseAiShot(
   ));
   const makeShot = (angle: number, basePower: number): AiShot => {
     const variedPower = basePower * (1 + (Math.random() * 2 - 1) * settings.powerVariation);
-    const power = Math.max(50, Math.min(300, variedPower));
+    const power = Math.max(50 * GAME_SCALE, Math.min(300 * GAME_SCALE, variedPower));
     return {
       directionX: Math.cos(angle) * power,
       directionY: Math.sin(angle) * power,
@@ -61,7 +61,7 @@ export function chooseAiShot(
 
   if (target && directPathClear) {
     const distance = Math.hypot(target.x - marble.x, target.y - marble.y);
-    const expectedPull = Math.max(55, Math.min(300, distance / 3.2));
+    const expectedPull = Math.max(55 * GAME_SCALE, Math.min(300 * GAME_SCALE, distance / (3.2 * GAME_SCALE)));
     directPowers.push(expectedPull * 0.88, expectedPull, expectedPull * 1.12);
     const directAngle = Math.atan2(target.y - marble.y, target.x - marble.x);
     directPowers.forEach((power) => {
@@ -82,7 +82,7 @@ export function chooseAiShot(
       const dx = mirror.x - marble.x;
       const dy = mirror.y - marble.y;
       const angle = Math.atan2(dy, dx);
-      const expectedPull = Math.max(55, Math.min(300, Math.hypot(dx, dy) / 3.2));
+      const expectedPull = Math.max(55 * GAME_SCALE, Math.min(300 * GAME_SCALE, Math.hypot(dx, dy) / (3.2 * GAME_SCALE)));
       [expectedPull * 0.84, expectedPull, expectedPull * 1.16].forEach((power) => {
         const shot = makeShot(angle, power);
         options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, false, pursuitTarget?.id) });
@@ -95,7 +95,7 @@ export function chooseAiShot(
     const dy = pursuitTarget.y - marble.y;
     const distance = Math.hypot(dx, dy);
     const targetAngle = Math.atan2(dy, dx);
-    const expectedPull = Math.max(55, Math.min(300, distance / 3.2));
+    const expectedPull = Math.max(55 * GAME_SCALE, Math.min(300 * GAME_SCALE, distance / (3.2 * GAME_SCALE)));
     const angleOffsets = [-50, -35, -25, -16, -10, -6, 0, 6, 10, 16, 25, 35, 50];
     const powerScales = [0.68, 0.84, 1, 1.16, 1.34];
     angleOffsets.forEach((offset) => {
@@ -108,7 +108,7 @@ export function chooseAiShot(
 
   for (let index = 0; index < settings.directions; index += 1) {
     const angle = (Math.PI * 2 * index) / settings.directions;
-    for (const pullDistance of settings.powers) {
+    for (const pullDistance of settings.powers.map((power) => power * GAME_SCALE)) {
       const shot = makeShot(angle, pullDistance);
       options.push({ ...shot, ...simulateShotValue(marbles, turn, map, obstacles, shot, directPathClear, pursuitTarget?.id) });
     }

@@ -1,6 +1,6 @@
 import { Marble, SCORE_RULES } from "./game/Marble";
 import { chooseAiShot, type AiDifficulty, type AiShot } from "./game/ai";
-import { GAME_WIDTH } from "./constants";
+import { GAME_SCALE, GAME_WIDTH } from "./constants";
 import type { SoundEffect } from "./game/audio";
 import { GAME_MAPS, type GameMap, type Hole } from "./game/maps";
 
@@ -20,7 +20,7 @@ export type SavedMarble = Pick<
 >;
 
 type SavedProgress = {
-  version: 1;
+  version: 1 | 2;
   mapIndex: number;
   turn: number;
   hasStarted: boolean;
@@ -48,11 +48,11 @@ export type SystemOptions = {
 type RenderFunction = (args: RenderArgs) => void;
 type State = "wait_move" | "moving" | "game_over";
 
-const MARBLE_RADIUS = 25 / 2;
-const HOLE_RADIUS = 35 / 2;
+const MARBLE_RADIUS = (25 / 2) * GAME_SCALE;
+const HOLE_RADIUS = (35 / 2) * GAME_SCALE;
 const PHYSICS_STEP_MS = 1000 / 60;
-const DRAG_PICKUP_RADIUS = 30;
-const MIN_PULL_DISTANCE = 5;
+const DRAG_PICKUP_RADIUS = 30 * GAME_SCALE;
+const MIN_PULL_DISTANCE = 5 * GAME_SCALE;
 const SAVE_KEY = "liongame.progress.v1";
 
 export class System {
@@ -81,8 +81,8 @@ export class System {
     }
     this.marbles = [];
     for (let i = 0; i < marbleCount; i += 1) {
-      const startX = GAME_WIDTH / 2 + (i - (marbleCount - 1) / 2) * 105;
-      this.marbles.push(new Marble(i, startX, 1200, false, 0, true, true));
+      const startX = GAME_WIDTH / 2 + (i - (marbleCount - 1) / 2) * 105 * GAME_SCALE;
+      this.marbles.push(new Marble(i, startX, 1200 * GAME_SCALE, false, 0, true, true));
     }
     options.initialScores?.forEach((score, i) => {
       if (i < this.marbles.length && Number.isInteger(score) && score >= 0) {
@@ -281,7 +281,7 @@ export class System {
     if (!this.persistProgress) return;
     try {
       const saved: SavedProgress = {
-        version: 1,
+        version: 2,
         mapIndex: this.mapIndex,
         turn: this.turn,
         hasStarted: this.hasStarted,
@@ -411,6 +411,17 @@ function readSavedProgress(marbleCount: number) {
     ) {
       return null;
     }
+    if (saved.version === 1) {
+      return {
+        ...saved,
+        version: 2,
+        marbles: saved.marbles.map((marble) => ({
+          ...marble,
+          x: marble.x * GAME_SCALE,
+          y: marble.y * GAME_SCALE,
+        })),
+      };
+    }
     return saved;
   } catch {
     return null;
@@ -424,7 +435,7 @@ function isSavedProgress(value: unknown): value is SavedProgress {
 
   const saved = value as Partial<SavedProgress>;
   return (
-    saved.version === 1 &&
+    (saved.version === 1 || saved.version === 2) &&
     Number.isInteger(saved.mapIndex) &&
     Number.isInteger(saved.turn) &&
     typeof saved.hasStarted === "boolean" &&

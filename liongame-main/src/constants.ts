@@ -1,6 +1,7 @@
-export const GAME_WIDTH = 618;
-export const GAME_HEIGHT = 1339;
+export const GAME_WIDTH = 670;
+export const GAME_HEIGHT = 1452;
+export const GAME_SCALE = GAME_WIDTH / 618;
 export const GAME_WINDOW_WIDTH = 1080;
-export const GAME_TOP_MARGIN = 240;
-export const GAME_BOTTOM_MARGIN = 240;
+export const GAME_TOP_MARGIN = 185;
+export const GAME_BOTTOM_MARGIN = 182;
 export const GAME_WINDOW_HEIGHT = GAME_TOP_MARGIN + GAME_HEIGHT + GAME_BOTTOM_MARGIN;

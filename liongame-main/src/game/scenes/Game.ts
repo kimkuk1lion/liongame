@@ -2,6 +2,7 @@ import { Scene } from "phaser";
 import {
   GAME_BOTTOM_MARGIN,
   GAME_HEIGHT,
+  GAME_SCALE,
   GAME_TOP_MARGIN,
   GAME_WIDTH,
   GAME_WINDOW_HEIGHT,
@@ -153,19 +154,19 @@ export class Game extends Scene {
     const addPanel = (x: number, y: number, width: number, height: number) => this.add
       .nineslice(x, y, "game-ui-panel", undefined, width, height, 18, 18, 18, 18)
       .setTint(0xf5faf7);
-    const sideX = GAME_WINDOW_WIDTH - 90;
-    addPanel(sideX, 390, 174, 220);
+    const sideX = GAME_WINDOW_WIDTH - 80;
+    addPanel(sideX, 390, 148, 200);
     addGameText(this, sideX, 310, "샷", {
       color: "#39483d", fontSize: 16, fontStyle: "bold",
     }).setOrigin(0.5);
-    addGameText(this, sideX - 66, 350, "당겨서 놓기\n반대 방향 발사\n\n파랑 · 당김\n초록 · 발사", {
-      color: "#73786f", fontSize: 13, lineSpacing: 7, wordWrap: { width: 140 },
+    addGameText(this, sideX - 56, 350, "당겨서 놓기\n반대 방향 발사\n\n파랑 · 당김\n초록 · 발사", {
+      color: "#73786f", fontSize: 12, lineSpacing: 6, wordWrap: { width: 122 },
     });
     const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
-    const scorecardHeight = 88;
+    const scorecardHeight = 72;
     const scorecardGap = 12;
     const scorecardStartX = (GAME_WINDOW_WIDTH - (this.initialPlayerCount * scorecardWidth + (this.initialPlayerCount - 1) * scorecardGap)) / 2;
-    const scorecardY = 118;
+    const scorecardY = 74;
     const scorecardBackgrounds: Phaser.GameObjects.NineSlice[] = [];
     const scorecardNames: Phaser.GameObjects.Text[] = [];
     const scorecardScores: Phaser.GameObjects.Text[] = [];
@@ -206,7 +207,7 @@ export class Game extends Scene {
       .setDepth(4);
     launchLine.setLineWidth(8, 2);
     const aimFan = this.add.graphics().setVisible(false).setDepth(2.5);
-    const timingMeter = this.add.container(GAME_WINDOW_WIDTH / 2, GAME_TOP_MARGIN - 42);
+    const timingMeter = this.add.container(GAME_WINDOW_WIDTH / 2, GAME_TOP_MARGIN - 32);
     const timingBack = this.add.nineslice(0, 0, "game-ui-panel", undefined, 314, 54, 14, 14, 14, 14)
       .setTint(0xf5faf7);
     const timingTrack = this.add.rectangle(0, 0, 280, 14, 0xe0e3db);
@@ -288,11 +289,11 @@ export class Game extends Scene {
       (args) => {
         if (marbleImages.length === 0) {
           args.marbles.forEach((marble) => {
-            marbleShadows.push(this.add.ellipse(0, 0, 31, 13, 0x07100d, 0.42).setDepth(0.4));
+            marbleShadows.push(this.add.ellipse(0, 0, 31 * GAME_SCALE, 13 * GAME_SCALE, 0x07100d, 0.42).setDepth(0.4));
             marbleShellImages.push(this.add.image(0, 0, marble.id % 2 === 0 ? "kenney-ball-blue" : "kenney-ball-red")
-              .setDisplaySize(42, 42).setDepth(0.7));
+              .setDisplaySize(42 * GAME_SCALE, 42 * GAME_SCALE).setDepth(0.7));
             marbleImages.push(this.add.image(0, 0, marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
-              .setDisplaySize(34, 34).setDepth(1));
+              .setDisplaySize(34 * GAME_SCALE, 34 * GAME_SCALE).setDepth(1));
             marbleLabelTexts.push(
               addGameText(this, 0, 0, "", {
                   color: "#ffffff",
@@ -305,7 +306,7 @@ export class Game extends Scene {
             );
           });
           args.holes.forEach((hole) => {
-            holeImages.push(this.add.image(hole.x, hole.y, "kenney-hole").setDisplaySize(68, 68));
+            holeImages.push(this.add.image(hole.x, hole.y, "kenney-hole").setDisplaySize(68 * GAME_SCALE, 68 * GAME_SCALE));
           });
           board.add([...holeImages, ...marbleShadows, ...marbleShellImages, ...marbleImages, ...marbleLabelTexts]);
         }
@@ -409,15 +410,15 @@ export class Game extends Scene {
             const targetHole = !marble.lion ? holeImages[marble.hole] : undefined;
             if (targetHole) {
               targetHole.setAlpha(1);
-              targetHoleMarker.lineStyle(4, 0xffd24a, 0.96);
-              targetHoleMarker.strokeCircle(targetHole.x, targetHole.y, 44);
+              targetHoleMarker.lineStyle(4 * GAME_SCALE, 0xffd24a, 0.96);
+              targetHoleMarker.strokeCircle(targetHole.x, targetHole.y, 44 * GAME_SCALE);
             }
-            turnMarker.lineStyle(4, 0xffd24a, 0.95);
-            turnMarker.strokeCircle(marble.x, marble.y, 24);
+            turnMarker.lineStyle(4 * GAME_SCALE, 0xffd24a, 0.95);
+            turnMarker.strokeCircle(marble.x, marble.y, 24 * GAME_SCALE);
           }
 
           const image = marbleImages[i];
-          marbleShadows[i].setPosition(marble.x + 2, marble.y + 9).setAlpha(marble.alive ? 0.48 : 0);
+          marbleShadows[i].setPosition(marble.x + 2 * GAME_SCALE, marble.y + 9 * GAME_SCALE).setAlpha(marble.alive ? 0.48 : 0);
           marbleShellImages[i].setPosition(marble.x, marble.y).setAlpha(marble.alive ? 1 : 0);
           image.setPosition(marble.x, marble.y);
           image.setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion));
@@ -571,7 +572,7 @@ export class Game extends Scene {
       "점수 초기화",
       () => restartWithScoreChoice(false),
     );
-    addPanel(sideX, 800, 174, 395);
+    addPanel(sideX, 800, 148, 370);
     addGameText(this, sideX - 80, 610, "소리", {
       color: "#39483d", fontSize: 17, fontStyle: "bold",
     });
@@ -595,7 +596,7 @@ export class Game extends Scene {
         button.setText(`${label}  ${enabled ? "켜짐 ●" : "꺼짐 ○"}`);
         buttonBackground.clear();
         buttonBackground.fillStyle(enabled ? 0x345640 : 0x899188, 1)
-          .fillRoundedRect(sideX - 79, y - 17, 158, 34, 8);
+          .fillRoundedRect(sideX - 66, y - 16, 132, 32, 8);
       };
       button.on("pointerdown", () => {
         soundSettings[setting] = !soundSettings[setting];
@@ -612,7 +613,7 @@ export class Game extends Scene {
 
     const createVolumeSlider = (y: number, label: string, setting: "bgmVolume" | "sfxVolume") => {
       const centerX = sideX;
-      const width = 145;
+      const width = 124;
       const left = centerX - width / 2;
       const valueLabel = addGameText(this, centerX, y - 18, "", {
         color: "#73786f",
@@ -661,7 +662,7 @@ export class Game extends Scene {
     createVolumeSlider(840, "효과음", "sfxVolume");
 
     const lobbyButtonBackground = this.add.graphics();
-    lobbyButtonBackground.fillStyle(0x345640, 1).fillRoundedRect(sideX - 76, 905, 152, 42, 8);
+    lobbyButtonBackground.fillStyle(0x345640, 1).fillRoundedRect(sideX - 66, 905, 132, 42, 8);
     addGameText(this, sideX, 926, "로비로 나가기", {
         color: "#fffaf0", fontSize: 15, fontStyle: "bold",
       })

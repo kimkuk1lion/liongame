@@ -1,3 +1,5 @@
+import { GAME_HEIGHT, GAME_WIDTH } from "../constants";
+
 export type Hole = {
   id: number;
   x: number;
@@ -24,7 +26,7 @@ export type GameMap = {
   obstacles: MapObstacle[];
 };
 
-export const GAME_MAPS: GameMap[] = [
+const BASE_GAME_MAPS: GameMap[] = [
   {
     name: "초원",
     backgroundColor: 0x596d59,
@@ -92,3 +94,17 @@ export const GAME_MAPS: GameMap[] = [
     ],
   },
 ];
+const scaleX = GAME_WIDTH / 618;
+const scaleY = GAME_HEIGHT / 1339;
+
+export const GAME_MAPS: GameMap[] = BASE_GAME_MAPS.map((map) => ({
+  ...map,
+  holes: map.holes.map((hole) => ({ ...hole, x: hole.x * scaleX, y: hole.y * scaleY })),
+  obstacles: map.obstacles.map((obstacle) => ({
+    ...obstacle,
+    x: obstacle.x * scaleX,
+    y: obstacle.y * scaleY,
+    width: obstacle.width * scaleX,
+    height: obstacle.height * scaleY,
+  })),
+}));
