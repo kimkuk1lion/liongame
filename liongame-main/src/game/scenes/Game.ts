@@ -10,7 +10,7 @@ import {
 } from "../../constants";
 import { clearSavedProgress, System } from "../../system";
 import type { AiDifficulty } from "../ai";
-import { OnlineRoom, type OnlineRestartInfo, type OnlineShot } from "../online";
+import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
@@ -280,7 +280,7 @@ export class Game extends Scene {
     gameOverOverlay.add([
       this.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x1c241f, 0.46),
       this.add.nineslice(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, "game-ui-panel", undefined,
-        650, 510, 22, 22, 22, 22).setTint(0xf6fcf8),
+        650, 570, 22, 22, 22, 22).setTint(0xf6fcf8),
       fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 205, "한 판 끝!", {
         color: "#25352d", fontSize: 38, fontStyle: "bold",
       }).setOrigin(0.5), 560, 60),
@@ -344,6 +344,7 @@ export class Game extends Scene {
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
     let runComputerTurn: ((turn: number) => void) | null = null;
+    let resolvePlayerForfeit: () => void = () => {};
     let onlineDeparturePending = false;
     let armedItem: GameItemType | null = null;
     let placementMode = false;
@@ -553,6 +554,7 @@ export class Game extends Scene {
           label.setAlpha(marble.alive ? (myTurn ? 1 : 0.3) : 0);
         });
         refreshItemHud();
+        resolvePlayerForfeit();
       },
       {
         initialMapIndex: this.initialMapIndex,
@@ -577,23 +579,40 @@ export class Game extends Scene {
     this.events.once("shutdown", () => this.events.off("update", advanceObstacleRotation));
     if (this.onlineRoom) {
       const room = this.onlineRoom;
-      let onlineDepartureHandled = false;
       let departureTimer: Phaser.Time.TimerEvent | null = null;
-      const returnToLobby = (message: string, closeRoom: boolean) => {
-        if (onlineDepartureHandled) return;
-        onlineDepartureHandled = true;
-        onlineDeparturePending = true;
+      let pendingForfeitIndex: number | null = null;
+      let handlePlayerRosterChange: (players: OnlinePlayer[]) => void = () => {};
+      const clearDisconnectWait = () => {
         departureTimer?.remove(false);
         departureTimer = null;
-        disconnectMessage.setText(message);
-        disconnectOverlay.setVisible(true);
-        this.time.delayedCall(1200, () => {
-          if (this.onlineRoom !== room) return;
-          system.stop();
-          if (closeRoom && room.isHost) void room.close(); else void room.leave();
-          this.onlineRoom = null;
-          this.scene.start("Lobby");
-        });
+        pendingForfeitIndex = null;
+        onlineDeparturePending = false;
+        disconnectOverlay.setVisible(false);
+        system.render();
+      };
+      const isGameCoordinator = () => {
+        const connectedIds = new Set(room.players.map((player) => player.playerId));
+        return this.onlinePlayerIds.find((playerId) => connectedIds.has(playerId)) === room.playerId;
+      };
+      resolvePlayerForfeit = () => {
+        if (pendingForfeitIndex === null || !isGameCoordinator()) return;
+        const snapshot = system.getOnlineSnapshot();
+        if (snapshot.state !== "wait_move") return;
+        const playerIndex = pendingForfeitIndex;
+        pendingForfeitIndex = null;
+        if (system.forfeitPlayer(playerIndex)) {
+          disconnectMessage.setText("참가자가 돌아오지 않아 탈락 처리했습니다.\n남은 플레이어끼리 계속합니다.");
+          disconnectOverlay.setVisible(true);
+          void room.sendSnapshot(system.getOnlineSnapshot()).then(() => {
+            this.time.delayedCall(1100, () => {
+              if (this.onlineRoom !== room) return;
+              onlineDeparturePending = false;
+              disconnectOverlay.setVisible(false);
+              system.render();
+              handlePlayerRosterChange(room.players);
+            });
+          });
+        }
       };
       room.onShot((shot: OnlineShot) => {
         if (this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== shot.playerId) return;
@@ -602,41 +621,59 @@ export class Game extends Scene {
         phaseThroughMarbleIndex = shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
         system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, shot.usedItem);
       });
-      room.onSnapshot((snapshot) => { system.applyOnlineSnapshot(snapshot); });
-      room.onClosed(() => {
-        returnToLobby("방이 종료되었습니다.\n로비로 이동합니다.", false);
-      });
-      room.onPlayersChanged((players) => {
-        const missingPlayerId = this.onlinePlayerIds.find(
-          (playerId) => !players.some((player) => player.playerId === playerId),
-        );
-        if (!missingPlayerId) {
-          if (departureTimer) {
-            departureTimer.remove(false);
-            departureTimer = null;
-            onlineDeparturePending = false;
-            disconnectOverlay.setVisible(false);
-            system.render();
-          }
-          return;
-        }
-        if (onlineDepartureHandled || departureTimer) return;
-        const missingPlayerNumber = this.onlinePlayerIds.indexOf(missingPlayerId) + 1;
-        onlineDeparturePending = true;
-        disconnectMessage.setText(`플레이어 ${missingPlayerNumber}의 연결이 끊겼습니다.\n6초 동안 재접속을 기다립니다…`);
-        disconnectOverlay.setVisible(true);
-        departureTimer = this.time.delayedCall(6000, () => {
+      room.onSnapshot((snapshot) => {
+        system.applyOnlineSnapshot(snapshot);
+        if (pendingForfeitIndex !== null && snapshot.marbles[pendingForfeitIndex]?.alive === false) {
+          pendingForfeitIndex = null;
+          departureTimer?.remove(false);
           departureTimer = null;
-          const stillMissing = !room.players.some((player) => player.playerId === missingPlayerId);
-          if (!stillMissing) {
+          disconnectMessage.setText("참가자가 돌아오지 않아 탈락 처리했습니다.\n남은 플레이어끼리 계속합니다.");
+          this.time.delayedCall(1100, () => {
+            if (this.onlineRoom !== room) return;
             onlineDeparturePending = false;
             disconnectOverlay.setVisible(false);
             system.render();
-            return;
-          }
-          returnToLobby("참가자가 돌아오지 않아 게임을 종료합니다.\n로비로 이동합니다.", room.isHost);
+            handlePlayerRosterChange(room.players);
+          });
+        }
+      });
+      room.onClosed(() => {
+        disconnectMessage.setText("방장이 방을 종료했습니다.\n경기를 마치고 로비로 이동합니다.");
+        disconnectOverlay.setVisible(true);
+        onlineDeparturePending = true;
+        this.time.delayedCall(1200, () => {
+          if (this.onlineRoom !== room) return;
+          system.stop();
+          void room.leave();
+          this.onlineRoom = null;
+          this.scene.start("Lobby");
         });
       });
+      handlePlayerRosterChange = (players) => {
+        const missingPlayerIndex = this.onlinePlayerIds.findIndex(
+          (playerId, index) => !players.some((player) => player.playerId === playerId) && system.getOnlineSnapshot().marbles[index]?.alive,
+        );
+        if (missingPlayerIndex < 0) {
+          if (departureTimer || pendingForfeitIndex !== null) clearDisconnectWait();
+          return;
+        }
+        if (departureTimer || pendingForfeitIndex !== null) return;
+        const missingPlayerNumber = missingPlayerIndex + 1;
+        onlineDeparturePending = true;
+        disconnectMessage.setText(`플레이어 ${missingPlayerNumber}의 연결이 끊겼습니다.\n20초 동안 재접속을 기다립니다…`);
+        disconnectOverlay.setVisible(true);
+        departureTimer = this.time.delayedCall(20000, () => {
+          departureTimer = null;
+          if (room.players.some((player) => player.playerId === this.onlinePlayerIds[missingPlayerIndex])) {
+            clearDisconnectWait();
+            return;
+          }
+          pendingForfeitIndex = missingPlayerIndex;
+          disconnectMessage.setText(`플레이어 ${missingPlayerNumber}가 복귀하지 않았습니다.\n남은 플레이어끼리 계속합니다.`);
+          resolvePlayerForfeit();
+        });
+      };
+      room.onPlayersChanged(handlePlayerRosterChange);
     }
     this.requestEndGame = () => {
       if (this.onlineRoom && !this.onlineRoom.isHost) return;
@@ -685,31 +722,46 @@ export class Game extends Scene {
       }
     };
     const addGameOverButton = (y: number, title: string, subtitle: string, action: () => void) => {
-      const primary = !title.includes("새 게임");
+      const primary = title === "점수 이어가기";
       const buttonArt = this.add.nineslice(GAME_WINDOW_WIDTH / 2, y, primary ? "game-ui-green" : "game-ui-panel", undefined,
-        530, 96, 20, 20, 18, 18).setTint(primary ? 0xffffff : 0xf5faf7);
-      const button = this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 530, 104, 0xffffff, 0.001)
+        530, 76, 20, 20, 18, 18).setTint(primary ? 0xffffff : 0xf5faf7);
+      const button = this.add.rectangle(GAME_WINDOW_WIDTH / 2, y, 530, 80, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });
-      const titleText = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 15, title, {
-        color: primary ? "#064832" : "#24443b", fontSize: 22, fontStyle: "bold",
-      }).setOrigin(0.5), 490, 34);
-      const subtitleText = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y + 23, subtitle, {
-        color: primary ? "#145d43" : "#61736c", fontSize: 14,
-      }).setOrigin(0.5), 490, 28);
+      const titleText = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y - 12, title, {
+        color: primary ? "#064832" : "#24443b", fontSize: 20, fontStyle: "bold",
+      }).setOrigin(0.5), 490, 30);
+      const subtitleText = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, y + 17, subtitle, {
+        color: primary ? "#145d43" : "#61736c", fontSize: 12,
+      }).setOrigin(0.5), 490, 22);
       gameOverOverlay.add([buttonArt, button, titleText, subtitleText]);
       button.on("pointerdown", action);
     };
     addGameOverButton(
-      GAME_WINDOW_HEIGHT / 2 + 75,
+      GAME_WINDOW_HEIGHT / 2 + 65,
       "점수 이어가기",
       "다음 판에 이어서",
       () => restartWithScoreChoice(true),
     );
     addGameOverButton(
-      GAME_WINDOW_HEIGHT / 2 + 175,
+      GAME_WINDOW_HEIGHT / 2 + 145,
       "새 게임",
       "점수 초기화",
       () => restartWithScoreChoice(false),
+    );
+    addGameOverButton(
+      GAME_WINDOW_HEIGHT / 2 + 225,
+      "로비로 나가기",
+      "경기 마치기",
+      () => {
+        playSoundEffect("ui");
+        system.stop();
+        const room = this.onlineRoom;
+        if (room) {
+          if (room.isHost) void room.close(); else void room.leave();
+          this.onlineRoom = null;
+        }
+        this.scene.start("Lobby");
+      },
     );
     addPanel(sideX, 800, 148, 370);
     addGameText(this, sideX - 80, 610, "소리", {

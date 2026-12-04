@@ -330,6 +330,27 @@ export class System {
     this.render();
   }
 
+  forfeitPlayer(playerIndex: number) {
+    if (this.state !== "wait_move" || !Number.isInteger(playerIndex) || playerIndex < 0 || playerIndex >= this.marbleCount) {
+      return false;
+    }
+    const marble = this.marbles[playerIndex];
+    if (!marble.alive) return true;
+    marble.alive = false;
+    marble.inHole = false;
+    this.playerItems[playerIndex] = [];
+    this.stabilityLensOwners[playerIndex] = false;
+    if (this.aliveMarbleCount <= 1) {
+      this.state = "game_over";
+      this.onSoundEffect?.("gameOver");
+    } else if (this.turn === playerIndex) {
+      this.nextTurn();
+    }
+    this.saveProgress();
+    this.render();
+    return true;
+  }
+
   private nextTurn() {
     for (let checked = 0; checked < this.marbleCount; checked += 1) {
       this.turn = (this.turn + 1) % this.marbleCount;
