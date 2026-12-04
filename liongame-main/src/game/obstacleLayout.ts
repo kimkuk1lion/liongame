@@ -1,5 +1,6 @@
 import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../constants";
 import type { GameMap, MapObstacle } from "./maps";
+import type { GameItemType } from "./items";
 
 const SPAWN_Y = 1200 * GAME_SCALE;
 
@@ -149,4 +150,81 @@ function seededRandom(seed: number) {
     value ^= value + Math.imul(value ^ value >>> 7, value | 61);
     return ((value ^ value >>> 14) >>> 0) / 4294967296;
   };
+}
+
+type ItemSpot = { id: string; type: GameItemType; x: number; y: number };
+
+const ITEM_ROUTE_BANDS: Record<GameItemType, number[]> = {
+  // Which hole-to-hole stretches each item may appear on (-1 = start to hole 1).
+  "stability-lens": [-1, 0, 1],
+  "obstacle-kit": [1, 2, 3],
+  "phase-shot": [2, 3, 4],
+};
+
+/**
+ * Places item pickups at random but sensible spots: near the route between holes (so they are
+ * worth detouring for), clear of holes, the start line, obstacles and each other. Seeded from the
+ * obstacle seed, so every player in an online match gets the same layout.
+ */
+export function createItemLayout(
+  map: GameMap,
+  obstacles: readonly MapObstacle[],
+  seed: number,
+  fallback: readonly ItemSpot[],
+): ItemSpot[] {
+  const random = seededRandom((seed ^ 0x9e3779b9) >>> 0);
+  const placed: ItemSpot[] = [];
+  const start = { x: GAME_WIDTH / 2, y: SPAWN_Y };
+
+  const allBands = Array.from({ length: map.holes.length }, (_, index) => index - 1);
+  for (const item of fallback) {
+    const preferred = ITEM_ROUTE_BANDS[item.type].filter((band) => band < map.holes.length - 1);
+    // Try the item's own stretch of the route first, then anywhere along the route.
+    const spot = pickItemSpot(preferred, map, obstacles, placed, start, random)
+      ?? pickItemSpot(allBands, map, obstacles, placed, start, random);
+    placed.push(spot ? { ...item, x: spot.x, y: spot.y } : { ...item });
+  }
+  return placed;
+}
+
+function pickItemSpot(
+  bands: number[],
+  map: GameMap,
+  obstacles: readonly MapObstacle[],
+  placed: readonly ItemSpot[],
+  start: { x: number; y: number },
+  random: () => number,
+) {
+  const S = GAME_SCALE;
+  let best: { x: number; y: number; score: number } | null = null;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    const band = bands[Math.floor(random() * bands.length)] ?? 0;
+    const from = band < 0 ? start : map.holes[band];
+    const to = map.holes[band + 1];
+    const progress = 0.25 + random() * 0.5;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy) || 1;
+    // Off to one side of the straight line: a small detour, not a free pickup.
+    const side = random() < 0.5 ? -1 : 1;
+    const offset = side * (45 + random() * 85) * S;
+    const x = from.x + dx * progress - (dy / length) * offset;
+    const y = from.y + dy * progress + (dx / length) * offset;
+    if (!isGoodItemSpot(x, y, map, obstacles, placed)) continue;
+    const spread = placed.length === 0 ? 300 * S : Math.min(...placed.map((other) => Math.hypot(x - other.x, y - other.y)));
+    const score = Math.min(spread, 420 * S) + random() * 40 * S;
+    if (!best || score > best.score) best = { x, y, score };
+  }
+  return best;
+}
+
+function isGoodItemSpot(x: number, y: number, map: GameMap, obstacles: readonly MapObstacle[], placed: readonly ItemSpot[]) {
+  const S = GAME_SCALE;
+  const margin = 40 * S;
+  if (x < margin || x > GAME_WIDTH - margin || y < margin || y > GAME_HEIGHT - margin) return false;
+  if (y > SPAWN_Y - 90 * S) return false; // not on the starting line
+  if (map.holes.some((hole) => Math.hypot(x - hole.x, y - hole.y) < 80 * S)) return false;
+  if (obstacles.some((obstacle) => Math.hypot(x - obstacle.x, y - obstacle.y) < Math.hypot(obstacle.width, obstacle.height) / 2 + 42 * S)) return false;
+  if (placed.some((other) => Math.hypot(x - other.x, y - other.y) < 190 * S)) return false;
+  return true;
 }

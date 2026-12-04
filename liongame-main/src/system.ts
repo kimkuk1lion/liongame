@@ -4,7 +4,7 @@ import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "./constants";
 import type { SoundEffect } from "./game/audio";
 import { GAME_MAPS, type GameMap, type Hole } from "./game/maps";
 import { GAME_ITEM_SPAWNS, type GameItemPickup, type GameItemType } from "./game/items";
-import { createObstacleLayout } from "./game/obstacleLayout";
+import { createItemLayout, createObstacleLayout } from "./game/obstacleLayout";
 
 export type RenderArgs = {
   turn: number;
@@ -129,9 +129,7 @@ export class System {
     }
     this.mapObstacles = createObstacleLayout(GAME_MAPS[this.mapIndex], this.obstacleSeed);
     this.marbles = [];
-    this.itemPickups = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
-      .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit")
-      .map((pickup) => ({ ...pickup, collected: false }));
+    this.itemPickups = this.createItemPickups();
     this.playerItems = Array.from({ length: marbleCount }, () => []);
     this.stabilityLensOwners = Array.from({ length: marbleCount }, () => false);
     for (let i = 0; i < marbleCount; i += 1) {
@@ -196,9 +194,7 @@ export class System {
     this.mapIndex = mapIndex;
     this.obstacleSeed = randomSeed();
     this.mapObstacles = createObstacleLayout(GAME_MAPS[this.mapIndex], this.obstacleSeed);
-    this.itemPickups = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
-      .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit")
-      .map((pickup) => ({ ...pickup, collected: false }));
+    this.itemPickups = this.createItemPickups();
     this.installedObstacles = [];
     this.saveProgress();
     this.render();
@@ -541,6 +537,15 @@ export class System {
     if (marble.hole === this.currentMap.holes.length) {
       marble.lion = true;
     }
+  }
+
+  /** Random but sensible item spots for this map, derived from the shared obstacle seed. */
+  private createItemPickups(): GameItemPickup[] {
+    const spawns = (GAME_ITEM_SPAWNS[this.mapIndex] ?? [])
+      .filter((pickup) => this.obstaclesEnabled || pickup.type !== "obstacle-kit");
+    const obstacles = this.obstaclesEnabled ? this.mapObstacles : [];
+    return createItemLayout(GAME_MAPS[this.mapIndex], obstacles, this.obstacleSeed, spawns)
+      .map((pickup) => ({ ...pickup, collected: false }));
   }
 
   private get currentMap() {
