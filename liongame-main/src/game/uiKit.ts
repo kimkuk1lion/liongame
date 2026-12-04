@@ -15,8 +15,9 @@ export const UI_COLORS = {
 export type UiButtonTone = "primary" | "secondary" | "quiet" | "danger";
 
 function uiTextScale(scene: Scene) {
-  const displayScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
-  return Math.min(2, 0.84 / Math.max(displayScale, 0.25));
+  const measuredScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
+  const displayScale = Number.isFinite(measuredScale) && measuredScale > 0 ? measuredScale : 0.42;
+  return Math.max(1, Math.min(2, 0.84 / displayScale));
 }
 
 /** Keep HTML dialogs at normal CSS size instead of shrinking them with the game canvas. */
