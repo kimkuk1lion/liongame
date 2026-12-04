@@ -4,6 +4,7 @@ import { playSoundEffect } from "../audio";
 import { setGuestMode, isGuestMode, supabase } from "../supabaseClient";
 import { loadAccountMarbleAppearance } from "../appearanceSync";
 import { addGameText } from "../uiText";
+import { scaleDomOverlay } from "../uiKit";
 
 type AuthLaunchData = { forceLogin?: boolean };
 
@@ -79,7 +80,7 @@ export class Auth extends Scene {
       <div id="auth-message" role="status" style="min-height:22px;margin-top:12px;color:#a84b3a;font-size:13px;line-height:1.5"></div>
       <div style="margin-top:7px;color:#758078;font-size:12px">게스트 기록은 계정에 저장되지 않습니다</div>
     `;
-    this.add.dom(GAME_WINDOW_WIDTH / 2, 1005, panel).setOrigin(0.5).setDepth(10);
+    scaleDomOverlay(this, this.add.dom(GAME_WINDOW_WIDTH / 2, 1005, panel).setOrigin(0.5).setDepth(10));
 
     const byId = <T extends HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
     const email = byId<HTMLInputElement>("email");

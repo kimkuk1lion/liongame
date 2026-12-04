@@ -14,6 +14,23 @@ export const UI_COLORS = {
 
 export type UiButtonTone = "primary" | "secondary" | "quiet" | "danger";
 
+function uiTextScale(scene: Scene) {
+  const displayScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
+  return Math.min(2, 0.84 / Math.max(displayScale, 0.25));
+}
+
+/** Keep DOM dialogs at a readable CSS size while Phaser scales its canvas. */
+export function scaleDomOverlay(scene: Scene, overlay: Phaser.GameObjects.DOMElement) {
+  const updateScale = () => {
+    const displayScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
+    overlay.setScale(0.9 / Math.max(displayScale, 0.25));
+  };
+  updateScale();
+  scene.scale.on("resize", updateScale);
+  overlay.once("destroy", () => scene.scale.off("resize", updateScale));
+  return overlay;
+}
+
 export function addUiPanel(
   scene: Scene,
   x: number,
@@ -54,6 +71,7 @@ export function addUiButton(
   } = {},
 ) {
   const tone = options.tone ?? "secondary";
+  const textScale = uiTextScale(scene);
   const colors = tone === "primary"
     ? { fill: UI_COLORS.green, text: UI_COLORS.paper, stroke: UI_COLORS.greenDark, hover: 0x3c7059 }
     : tone === "danger"
@@ -73,7 +91,7 @@ export function addUiButton(
   });
   const text = scene.add.text(0, 0, label, {
     fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
-    fontSize: options.fontSize ?? 20,
+    fontSize: Math.round((options.fontSize ?? 20) * textScale),
     fontStyle: "bold",
     color: `#${colors.text.toString(16).padStart(6, "0")}`,
     align: options.align ?? "center",
@@ -115,6 +133,7 @@ export function addUiActionButton(
   options: { tone?: UiButtonTone; radius?: number } = {},
 ) {
   const tone = options.tone ?? "secondary";
+  const textScale = uiTextScale(scene);
   const colors = tone === "primary"
     ? { fill: UI_COLORS.green, stroke: UI_COLORS.greenDark, title: UI_COLORS.paper, subtitle: 0xe5eee6, hover: 0x3c7059 }
     : tone === "danger"
@@ -132,7 +151,7 @@ export function addUiActionButton(
   });
   const titleText = scene.add.text(0, 0, title, {
     fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
-    fontSize: 22,
+    fontSize: Math.round(22 * textScale),
     fontStyle: "bold",
     color: `#${colors.title.toString(16).padStart(6, "0")}`,
     align: "center",
@@ -140,7 +159,7 @@ export function addUiActionButton(
   }).setOrigin(0.5);
   const subtitleText = scene.add.text(0, 0, subtitle, {
     fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
-    fontSize: 14,
+    fontSize: Math.round(14 * textScale),
     color: `#${colors.subtitle.toString(16).padStart(6, "0")}`,
     align: "center",
     wordWrap: { width: width - 48 },
