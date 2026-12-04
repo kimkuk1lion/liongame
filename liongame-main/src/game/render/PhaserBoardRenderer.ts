@@ -1,11 +1,11 @@
 import type { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../../constants";
-import type { RenderArgs } from "../../system";
+import type { GameImpact, RenderArgs } from "../../system";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import type { MapObstacle, ObstacleMaterial } from "../maps";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { MarbleAppearance } from "../settings";
-import { FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
+import { DISPLAY_FONT_FAMILY, FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
 import { drawIcon } from "../uiKit";
 import type { AimPreview, BoardRenderer } from "./BoardRenderer";
 
@@ -63,6 +63,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     label: Phaser.GameObjects.Text;
   }> = [];
   private phaseThroughIndex: number | null = null;
+  private lastBounceFx = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -384,6 +385,84 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.aimGraphics.clear().setVisible(false);
   }
 
+  playImpact(impact: GameImpact) {
+    const { scene } = this;
+    const color = PLAYER_COLORS[impact.marbleId % PLAYER_COLORS.length];
+    const fx = scene.add.container(impact.x, impact.y);
+    this.board.add(fx);
+    let life = 500;
+
+    const burst = (count: number, fill: number, distance: number, size: number, duration: number, star = false) => {
+      for (let i = 0; i < count; i += 1) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+        const reach = distance * (0.7 + Math.random() * 0.5);
+        const piece = star
+          ? scene.add.star(0, 0, 4, size * 0.35, size, fill).setStrokeStyle(2, PALETTE.ink, 0.5)
+          : scene.add.circle(0, 0, size, fill, 0.9);
+        fx.add(piece);
+        scene.tweens.add({
+          targets: piece,
+          x: Math.cos(angle) * reach,
+          y: Math.sin(angle) * reach,
+          scale: 0.2,
+          alpha: 0,
+          angle: star ? 180 : 0,
+          duration: duration * (0.8 + Math.random() * 0.4),
+          ease: "Cubic.easeOut",
+        });
+      }
+    };
+    const ring = (fill: number, from: number, to: number, duration: number, width = 6) => {
+      const shape = scene.add.circle(0, 0, from * S).setStrokeStyle(width * S, fill, 1);
+      fx.add(shape);
+      scene.tweens.add({ targets: shape, scale: to / from, alpha: 0, duration, ease: "Cubic.easeOut" });
+    };
+
+    switch (impact.kind) {
+      case "bounce": {
+        // Light dust puff, throttled so fast rattles don't pile up objects.
+        const now = scene.time.now;
+        if (now - this.lastBounceFx < 90) { fx.destroy(); return; }
+        this.lastBounceFx = now;
+        burst(4, 0xffffff, 26 * S, 4 * S, 260);
+        life = 320;
+        break;
+      }
+      case "marbleHit": {
+        const flash = scene.add.circle(0, 0, 18 * S, 0xffffff, 0.95);
+        fx.add(flash);
+        scene.tweens.add({ targets: flash, scale: 2, alpha: 0, duration: 160, ease: "Quad.easeOut" });
+        burst(8, color, 60 * S, 9 * S, 360, true);
+        burst(5, 0xffffff, 40 * S, 4 * S, 280);
+        scene.cameras.main.shake(90, 0.003);
+        break;
+      }
+      case "hole": {
+        ring(PALETTE.sun, 24, 70, 520, 7);
+        ring(0xffffff, 18, 46, 380, 4);
+        burst(10, PALETTE.sun, 80 * S, 11 * S, 620, true);
+        burst(6, 0xffffff, 55 * S, 5 * S, 480);
+        if (impact.points) {
+          const label = scene.add.text(0, -24 * S, `+${impact.points}`, {
+            fontFamily: DISPLAY_FONT_FAMILY, fontSize: `${Math.round(38 * S)}px`,
+            color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 9,
+          }).setOrigin(0.5).setScale(0.3);
+          fx.add(label);
+          scene.tweens.add({ targets: label, scale: 1, duration: 220, ease: "Back.easeOut" });
+          scene.tweens.add({ targets: label, y: -95 * S, alpha: 0, delay: 520, duration: 420, ease: "Quad.easeIn" });
+        }
+        life = 1000;
+        break;
+      }
+      case "item": {
+        ring(0xffffff, 16, 50, 420, 5);
+        burst(7, 0xffffff, 55 * S, 8 * S, 420, true);
+        break;
+      }
+    }
+    scene.time.delayedCall(life, () => fx.destroy(true));
+  }
+
   playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
     const { scene } = this;
     const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
@@ -422,7 +501,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
 
     // Score pop.
     const label = scene.add.text(0, -10 * S, `+${points}`, {
-      fontFamily: FONT_FAMILY, fontSize: `${Math.round(34 * S)}px`, fontStyle: "bold",
+      fontFamily: DISPLAY_FONT_FAMILY, fontSize: `${Math.round(36 * S)}px`,
       color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 8,
     }).setOrigin(0.5).setScale(0.4);
     fx.add(label);

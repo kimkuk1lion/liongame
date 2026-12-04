@@ -240,7 +240,7 @@ export class Game extends Scene {
         size: 30, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 7, originX: 0,
       }), textWidth);
       const score = fitText(addText(this, textLeft, 18, "0점", {
-        size: 46, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0,
+        size: 48, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0, display: true,
       }), textWidth);
       const chip = this.add.graphics();
       const chipText = addText(this, cardWidth / 2 - 56, cardHeight / 2 - 6, "", { size: 26 });
@@ -331,7 +331,7 @@ export class Game extends Scene {
     gameOverOverlay.add(addScrim(this, 0.6));
     let gameOverPanel = addPanel(this, CX, 905, 920, 1420, { fill: PALETTE.paper, radius: 60 });
     gameOverOverlay.add(gameOverPanel);
-    const gameOverTitle = addText(this, CX, 330, "경기 종료!", { size: TYPE.h1 * 1.2, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 16, shadow: true });
+    const gameOverTitle = addText(this, CX, 330, "경기 종료!", { size: TYPE.h1 * 1.2, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 16, shadow: true });
     gameOverOverlay.add(gameOverTitle);
     const gameOverSummary = addText(this, CX, 430, "", { size: TYPE.body, bold: false, color: PALETTE.inkSoft });
     gameOverOverlay.add(gameOverSummary);
@@ -349,7 +349,7 @@ export class Game extends Scene {
     const menuLayer = this.add.container(0, 0).setDepth(400).setVisible(false);
     menuLayer.add(addScrim(this, 0.6));
     menuLayer.add(addPanel(this, CX, 900, 900, 1300, { fill: PALETTE.paper, radius: 60 }));
-    menuLayer.add(addText(this, CX, 340, "메뉴", { size: TYPE.h1, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
+    menuLayer.add(addText(this, CX, 340, "메뉴", { size: TYPE.h1, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
     const addMenuSound = (y: number, label: string, enabledKey: "bgmEnabled" | "sfxEnabled", volumeKey: "bgmVolume" | "sfxVolume") => {
       menuLayer.add(addText(this, CX - 360, y, label, { size: TYPE.title, originX: 0 }));
       const percent = addText(this, CX + 380, y + 110, `${soundSettings[volumeKey]}%`, { size: TYPE.label, originX: 1 });
@@ -418,7 +418,7 @@ export class Game extends Scene {
         const art = this.add.image(CX - 240, y - 5, marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
           .setDisplaySize(72, 72).setAlpha(marble.alive ? 1 : 0.5);
         const name = fitText(addText(this, CX - 170, y - 5, this.playerName(index), { size: TYPE.title, originX: 0 }), 330);
-        const score = addText(this, CX + 360, y - 5, `${marble.score}점`, { size: TYPE.h2, originX: 1 });
+        const score = addText(this, CX + 360, y - 5, `${marble.score}점`, { size: TYPE.h2, originX: 1, display: true });
         gameOverRows.add([row, rankText, ring, art, name, score]);
         if (winner && !this.manuallyEnded) {
           const crown = this.add.graphics();
@@ -512,7 +512,18 @@ export class Game extends Scene {
           card.container.setScale(active ? 1.06 : 1).setAlpha(marble.alive ? (active ? 1 : 0.88) : 0.45);
           card.container.setDepth(active ? 22 : 20);
           card.panel.setOutline(active ? PALETTE.sun : PALETTE.ink, active ? 9 : 5);
-          fitText(card.score.setText(`${marble.score}점`), card.width / 2 - (-card.width / 2 + 104) - 10);
+          const scoreLabel = `${marble.score}점`;
+          if (card.score.text !== scoreLabel) {
+            const previous = Number.parseInt(card.score.text, 10) || 0;
+            fitText(card.score.setText(scoreLabel), card.width / 2 - (-card.width / 2 + 104) - 10);
+            if (marble.score > previous) {
+              // Score bump: the number jumps up and settles.
+              const fitted = card.score.scale;
+              this.tweens.killTweensOf(card.score);
+              card.score.setScale(fitted * 1.35);
+              this.tweens.add({ targets: card.score, scale: fitted, duration: 420, ease: "Back.easeOut" });
+            }
+          }
           if (!marble.alive) setChip(card, "탈락", 0x9b8b78, PALETTE.white);
           else if (active) setChip(card, isComputerTurn ? "AI" : "차례", PALETTE.sun, PALETTE.ink);
           else if (marble.lion) setChip(card, "사자", PALETTE.orange, PALETTE.white);
@@ -535,6 +546,7 @@ export class Game extends Scene {
         obstacleSeed: this.obstacleSeed,
         onObstacleRotation: (obstacles) => renderer.updateObstacleRotations(obstacles),
         onCapture: ({ x, y, victimId }) => renderer.playCapture({ x, y }, victimId, SCORE_RULES.lionCapture),
+        onImpact: (impact) => renderer.playImpact(impact),
       },
     );
     if (import.meta.env.DEV) (this as unknown as { debugSystem: System }).debugSystem = system;

@@ -65,6 +65,16 @@ export type SystemOptions = {
   onObstacleRotation?: (obstacles: readonly GameMap["obstacles"][number][]) => void;
   /** Called when the lion swallows a marble, with the victim's board position. */
   onCapture?: (capture: { x: number; y: number; victimId: number; lionId: number }) => void;
+  /** Visual-only hit events (positions in board coordinates). */
+  onImpact?: (impact: GameImpact) => void;
+};
+
+export type GameImpact = {
+  kind: "hole" | "marbleHit" | "bounce" | "item";
+  x: number;
+  y: number;
+  marbleId: number;
+  points?: number;
 };
 
 type RenderFunction = (args: RenderArgs) => void;
@@ -89,6 +99,7 @@ export class System {
   private onSoundEffect?: (effect: SoundEffect) => void;
   private onObstacleRotation?: SystemOptions["onObstacleRotation"];
   private onCapture?: SystemOptions["onCapture"];
+  private onImpact?: SystemOptions["onImpact"];
   private obstaclesEnabled: boolean;
   private persistProgress: boolean;
   private physicsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -108,6 +119,7 @@ export class System {
     this.onSoundEffect = options.onSoundEffect;
     this.onObstacleRotation = options.onObstacleRotation;
     this.onCapture = options.onCapture;
+    this.onImpact = options.onImpact;
     this.obstaclesEnabled = options.obstaclesEnabled ?? true;
     this.persistProgress = options.persistProgress ?? true;
     this.obstacleSeed = options.obstacleSeed ?? randomSeed();
@@ -227,7 +239,10 @@ export class System {
         return;
       }
       const obstacles = this.obstaclesEnabled ? [...this.currentMap.obstacles, ...this.installedObstacles] : [];
-      const isMoving = marble.step(obstacles, () => this.onSoundEffect?.("bounce"), usedItem === "phase-shot");
+      const isMoving = marble.step(obstacles, () => {
+        this.onSoundEffect?.("bounce");
+        this.onImpact?.({ kind: "bounce", x: marble.x, y: marble.y, marbleId: marble.id });
+      }, usedItem === "phase-shot");
       this.collectItems(marble);
       if (this.checkCollision(marble)) {
         this.finishTurn();
@@ -385,6 +400,7 @@ export class System {
 
       if (collision(targetHole.x, targetHole.y, marble.x, marble.y, HOLE_RADIUS, MARBLE_RADIUS)) {
         this.onSoundEffect?.("hole");
+        this.onImpact?.({ kind: "hole", x: targetHole.x, y: targetHole.y, marbleId: marble.id, points: SCORE_RULES.holeEntry });
         this.nextHole(marble, true);
         return true;
       }
@@ -410,6 +426,9 @@ export class System {
         }
 
         this.onSoundEffect?.("marbleHit");
+        this.onImpact?.({
+          kind: "marbleHit", x: (marble.x + otherMarble.x) / 2, y: (marble.y + otherMarble.y) / 2, marbleId: marble.id,
+        });
         this.nextHole(marble);
 
         return true;
@@ -438,6 +457,7 @@ export class System {
       }
       pickup.collected = true;
       this.onSoundEffect?.("item");
+      this.onImpact?.({ kind: "item", x: pickup.x, y: pickup.y, marbleId: marble.id });
     }
   }
 

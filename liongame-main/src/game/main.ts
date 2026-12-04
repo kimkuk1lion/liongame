@@ -25,8 +25,7 @@ const config: Types.Core.GameConfig = {
 };
 
 const StartGame = (parent: string) =>
-  document.fonts
-    .load('16px "Gowun Dodum"')
+  Promise.all([document.fonts.load('16px "Gowun Dodum"'), document.fonts.load('16px "Jua"')])
     .catch(() => [])
     .then(() => new Game({ ...config, parent }));
 

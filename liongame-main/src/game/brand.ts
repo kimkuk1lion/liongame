@@ -40,7 +40,7 @@ export function addMascot(scene: Scene, x: number, y: number, size: number, appe
 export function addLogo(scene: Scene, x: number, y: number, options: { subtitle?: string; scale?: number } = {}) {
   const scale = options.scale ?? 1;
   const title = addText(scene, x, y, "사자 구슬", {
-    size: TYPE.display * scale, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: Math.round(22 * scale), shadow: true,
+    size: TYPE.display * scale, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: Math.round(22 * scale), shadow: true,
   });
   const objects: Phaser.GameObjects.GameObject[] = [title];
   if (options.subtitle) {

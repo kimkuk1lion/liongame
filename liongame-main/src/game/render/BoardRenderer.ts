@@ -1,4 +1,4 @@
-import type { RenderArgs } from "../../system";
+import type { GameImpact, RenderArgs } from "../../system";
 import type { MapObstacle } from "../maps";
 
 /** Feedback quality of the current aim, from the timing gauge. */
@@ -31,6 +31,8 @@ export interface BoardRenderer {
   showAim(aim: AimPreview): void;
   hideAim(): void;
   /** Burst effect where the lion swallowed a marble (board coordinates). */
+  /** Small hit effects: bounce dust, marble clack sparks, hole sparkle with score pop, item pickup. */
+  playImpact(impact: GameImpact): void;
   playCapture(point: { x: number; y: number }, victimIndex: number, points: number): void;
   /** Ghost of an obstacle about to be installed; `null` hides it. */
   showPlacement(point: { x: number; y: number } | null, valid: boolean): void;

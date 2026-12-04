@@ -1,6 +1,6 @@
 import { GameObjects, Geom, type Scene } from "phaser";
 import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
-import { FONT_FAMILY, PALETTE, RADIUS, TONES, TYPE, hex, shiftColor, type Tone } from "./theme";
+import { DISPLAY_FONT_FAMILY, FONT_FAMILY, PALETTE, RADIUS, TONES, TYPE, hex, shiftColor, type Tone } from "./theme";
 
 export { PALETTE, TYPE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex } from "./theme";
 export type { Tone } from "./theme";
@@ -21,6 +21,8 @@ export type TextOptions = {
   originX?: number;
   originY?: number;
   shadow?: boolean;
+  /** Use the chunky display face (Jua) for titles and big numbers. */
+  display?: boolean;
 };
 
 /** Text in canvas px (no hidden multipliers), with room for Hangul ascenders. */
@@ -29,9 +31,10 @@ export function addText(scene: Scene, x: number, y: number, content: string | st
   const color = options.color === undefined ? hex(PALETTE.ink)
     : typeof options.color === "number" ? hex(options.color) : options.color;
   const text = scene.add.text(x, y, content, {
-    fontFamily: FONT_FAMILY,
+    fontFamily: options.display ? DISPLAY_FONT_FAMILY : FONT_FAMILY,
     fontSize: `${Math.round(size)}px`,
-    fontStyle: options.bold === false ? "normal" : "bold",
+    // Jua is already heavy; faux-bold would smear it.
+    fontStyle: options.display || options.bold === false ? "normal" : "bold",
     color,
     align: options.align ?? "center",
     lineSpacing: options.lineSpacing ?? Math.round(size * 0.22),
@@ -279,7 +282,7 @@ export class ClayButton extends GameObjects.Container {
     this.face = scene.add.graphics();
     this.iconGraphics = scene.add.graphics();
     const size = options.size ?? TYPE.label;
-    this.label = addText(scene, 0, 0, labelText, { size, color: TONES[this.tone].text });
+    this.label = addText(scene, 0, 0, labelText, { size, color: TONES[this.tone].text, display: true });
     if (options.subtitle) {
       this.subtitleText = addText(scene, 0, 0, options.subtitle, {
         size: Math.max(TYPE.small, Math.round(size * 0.6)), bold: false, color: TONES[this.tone].text,

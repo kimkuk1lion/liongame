@@ -55,6 +55,7 @@ import {
 import { PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, TYPE } from "../theme";
 import { addLogo, addMascot, marblePreviewTexture } from "../brand";
 import { openGameGuide } from "../gameGuide";
+import { gameAlert, gameChoose, gameConfirm, gamePrompt } from "../dialogs";
 
 const CX = GAME_WINDOW_WIDTH / 2;
 const CONTENT_WIDTH = 940;
@@ -137,7 +138,7 @@ export class Lobby extends Scene {
   private addHeader(title: string, back: () => void = () => this.showMenu()) {
     const ribbon = this.panel(CX + 50, 112, 720, 128, { fill: PALETTE.paper, radius: 64, depth: 10 });
     ribbon.setDepth(1);
-    fitText(this.text(CX + 50, 106, title, { size: TYPE.h2 }).setDepth(2), 600);
+    fitText(this.text(CX + 50, 106, title, { size: TYPE.h2, display: true }).setDepth(2), 600);
     this.button(100, 112, 132, 128, "", back, { tone: "neutral", icon: "back", iconSize: 56, radius: 64 }).setDepth(2);
   }
 
@@ -158,7 +159,7 @@ export class Lobby extends Scene {
     const account = this.button(GAME_WINDOW_WIDTH - 150, 76, 250, 100, isGuestMode() ? "게스트" : "계정", async () => {
       const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
       if (data.session?.user) {
-        const confirmed = window.confirm("로그아웃할까요?");
+        const confirmed = await gameConfirm("이 기기에서 로그아웃할까요?", { title: "로그아웃", okLabel: "로그아웃" });
         if (!confirmed) return;
         await supabase?.auth.signOut();
         setGuestMode(false);
@@ -438,7 +439,7 @@ export class Lobby extends Scene {
   private async showPlayerRecords() {
     const records = await loadPlayerRecords();
     if (!records) {
-      window.alert("기록은 로그인한 계정에 저장됩니다. 먼저 계정에 로그인해 주세요.");
+      void gameAlert("기록은 로그인한 계정에 저장됩니다. 먼저 계정에 로그인해 주세요.");
       return;
     }
     const winRate = records.gamesPlayed === 0 ? 0 : Math.round((records.wins / records.gamesPlayed) * 100);
@@ -473,7 +474,7 @@ export class Lobby extends Scene {
         getMyFriendCode(), getIncomingFriendRequests(), getFriends(),
       ]);
     } catch {
-      window.alert("친구 기능은 로그인한 계정에서 사용할 수 있습니다. 로그인 상태와 데이터베이스 설정을 확인해 주세요.");
+      void gameAlert("친구 기능은 로그인한 계정에서 사용할 수 있습니다. 로그인 상태와 데이터베이스 설정을 확인해 주세요.");
       return;
     }
     this.clearView();
@@ -485,12 +486,12 @@ export class Lobby extends Scene {
     fitText(this.text(CX, 404, code, { size: TYPE.h1 }), 620);
     this.button(CX, 530, 420, 104, "코드 복사", () => {
       if (!navigator.clipboard) {
-        window.alert(`친구 코드: ${code}`);
+        void gameAlert(`친구 코드: ${code}`);
         return;
       }
       void navigator.clipboard.writeText(code)
-        .then(() => window.alert("친구 코드를 복사했습니다."))
-        .catch(() => window.alert(`친구 코드: ${code}`));
+        .then(() => gameAlert("친구 코드를 복사했습니다."))
+        .catch(() => gameAlert(`친구 코드: ${code}`));
     }, { tone: "secondary", icon: "copy", iconSize: 46, size: TYPE.label });
 
     const actions: Array<{ title: string; subtitle: string; icon: "plus" | "friends" | "users" | "close"; tone?: "danger"; action: () => void }> = [
@@ -507,14 +508,16 @@ export class Lobby extends Scene {
   }
 
   private async addFriendByCode() {
-    const code = window.prompt("추가할 친구의 10자리 코드를 입력하세요.");
-    if (code === null) return;
+    const code = await gamePrompt("친구에게 받은 10자리 코드를 입력하세요.", {
+      title: "친구 추가", placeholder: "예: AB12CD34EF", maxLength: 10, okLabel: "요청 보내기",
+    });
+    if (code === null || !code.trim()) return;
     try {
-      await sendFriendRequest(code);
-      window.alert("친구 요청을 보냈습니다.");
+      await sendFriendRequest(code.trim());
+      void gameAlert("친구 요청을 보냈어요. 상대가 수락하면 목록에 나타나요.", "요청 완료");
       await this.showFriends();
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "친구 요청을 보내지 못했습니다.");
+      void gameAlert(error instanceof Error ? error.message : "친구 요청을 보내지 못했습니다.", "요청 실패");
     }
   }
 
@@ -522,30 +525,40 @@ export class Lobby extends Scene {
     try {
       const requests = await getIncomingFriendRequests();
       if (requests.length === 0) {
-        window.alert("받은 친구 요청이 없습니다.");
+        void gameAlert("받은 친구 요청이 없어요.", "받은 요청");
         return;
       }
-      const options = requests.map((request, index) => `${index + 1}. ${request.avatar} ${request.display_name} (${request.friend_code})`).join("\n");
-      const selected = Number(window.prompt(`처리할 요청 번호를 입력하세요.\n${options}`));
-      if (!Number.isInteger(selected) || selected < 1 || selected > requests.length) return;
-      const request = requests[selected - 1];
-      const accepted = window.confirm(`${request.display_name}님의 친구 요청을 수락할까요? 취소를 누르면 거절합니다.`);
+      const selected = await gameChoose("받은 요청", requests.map((request) => ({
+        label: `${request.avatar} ${request.display_name}`, sub: request.friend_code,
+      })), { message: "처리할 요청을 골라 주세요." });
+      if (selected === null) return;
+      const request = requests[selected];
+      const answer = await gameChoose(`${request.avatar} ${request.display_name}`, [
+        { label: "수락하기", tone: "primary" },
+        { label: "거절하기", tone: "danger" },
+      ], { message: "친구 요청을 수락할까요?", cancelLabel: "나중에" });
+      if (answer === null) return;
+      const accepted = answer === 0;
       await respondToFriendRequest(request.request_id, accepted);
-      window.alert(accepted ? "친구로 추가했습니다." : "친구 요청을 거절했습니다.");
+      void gameAlert(accepted ? "친구로 추가했어요!" : "친구 요청을 거절했어요.", accepted ? "친구 추가" : "거절 완료");
       await this.showFriends();
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "친구 요청을 처리하지 못했습니다.");
+      void gameAlert(error instanceof Error ? error.message : "친구 요청을 처리하지 못했습니다.", "오류");
     }
   }
 
   private async showFriendList() {
     try {
       const friends = await getFriends();
-      window.alert(friends.length === 0
-        ? "아직 등록된 친구가 없습니다. 친구 코드로 요청을 보내 보세요."
-        : `친구 목록\n${friends.map((friend, index) => `${index + 1}. ${friend.avatar} ${friend.display_name} · ${friend.friend_code}`).join("\n")}`);
+      if (friends.length === 0) {
+        void gameAlert("아직 등록된 친구가 없어요. 친구 코드로 요청을 보내 보세요.", "친구 목록");
+        return;
+      }
+      await gameChoose("친구 목록", friends.map((friend) => ({
+        label: `${friend.avatar} ${friend.display_name}`, sub: friend.friend_code,
+      })), { message: `친구 ${friends.length}명` });
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "친구 목록을 불러오지 못했습니다.");
+      void gameAlert(error instanceof Error ? error.message : "친구 목록을 불러오지 못했습니다.", "오류");
     }
   }
 
@@ -553,19 +566,23 @@ export class Lobby extends Scene {
     try {
       const friends = await getFriends();
       if (friends.length === 0) {
-        window.alert("삭제할 친구가 없습니다.");
+        void gameAlert("삭제할 친구가 없어요.", "친구 삭제");
         return;
       }
-      const options = friends.map((friend, index) => `${index + 1}. ${friend.avatar} ${friend.display_name}`).join("\n");
-      const selected = Number(window.prompt(`삭제할 친구 번호를 입력하세요.\n${options}`));
-      if (!Number.isInteger(selected) || selected < 1 || selected > friends.length) return;
-      const friend = friends[selected - 1];
-      if (!window.confirm(`${friend.display_name}님을 친구 목록에서 삭제할까요?`)) return;
+      const selected = await gameChoose("친구 삭제", friends.map((friend) => ({
+        label: `${friend.avatar} ${friend.display_name}`, sub: friend.friend_code,
+      })), { message: "삭제할 친구를 골라 주세요.", cancelLabel: "취소" });
+      if (selected === null) return;
+      const friend = friends[selected];
+      const confirmed = await gameConfirm(`${friend.display_name}님을 친구 목록에서 삭제할까요?`, {
+        title: "친구 삭제", okLabel: "삭제", danger: true,
+      });
+      if (!confirmed) return;
       await removeFriend(friend.friend_id);
-      window.alert("친구를 삭제했습니다.");
+      void gameAlert("친구를 삭제했어요.", "삭제 완료");
       await this.showFriends();
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "친구를 삭제하지 못했습니다.");
+      void gameAlert(error instanceof Error ? error.message : "친구를 삭제하지 못했습니다.", "오류");
     }
   }
 
@@ -574,25 +591,24 @@ export class Lobby extends Scene {
   private async editPlayerProfile() {
     const profile = await loadSignedInPlayerProfile();
     if (!profile) {
-      window.alert("프로필은 로그인한 계정에 저장됩니다. 먼저 계정에 로그인해 주세요.");
+      void gameAlert("프로필은 로그인한 계정에 저장됩니다. 먼저 계정에 로그인해 주세요.");
       return;
     }
-    const name = window.prompt("온라인 대기실과 점수판에 표시할 이름을 입력하세요. (최대 16자)", profile.name);
+    const name = await gamePrompt("온라인 대기실과 점수판에 표시할 이름이에요. (최대 16자)", {
+      title: "이름 바꾸기", value: profile.name, maxLength: 16, okLabel: "다음",
+    });
     if (name === null) return;
     const normalizedName = name.trim().slice(0, 16);
     if (!normalizedName) {
-      window.alert("이름을 한 글자 이상 입력해 주세요.");
+      void gameAlert("이름을 한 글자 이상 입력해 주세요.");
       return;
     }
-    const choices = ANIMAL_MARBLE_OPTIONS.map((animal, index) => `${index + 1}. ${animal.emoji} ${animal.name}`).join("\n");
-    const currentIndex = Math.max(0, ANIMAL_MARBLE_OPTIONS.findIndex((animal) => animal.emoji === profile.avatar)) + 1;
-    const selection = window.prompt(`프로필 동물을 선택하세요. 번호를 입력하세요.\n${choices}`, String(currentIndex));
+    const selection = await gameChoose("프로필 동물", ANIMAL_MARBLE_OPTIONS.map((animal) => ({
+      label: `${animal.emoji} ${animal.name}`, tone: animal.emoji === profile.avatar ? "gold" as const : undefined,
+    })), { message: "점수판에 보일 동물을 골라 주세요.", cancelLabel: "취소" });
     if (selection === null) return;
-    const avatar = ANIMAL_MARBLE_OPTIONS[Number(selection) - 1]?.emoji;
-    if (!avatar) {
-      window.alert("목록에 있는 번호를 입력해 주세요.");
-      return;
-    }
+    const avatar = ANIMAL_MARBLE_OPTIONS[selection]?.emoji;
+    if (!avatar) return;
     const updatedProfile = {
       name: normalizedName,
       avatar,
@@ -601,7 +617,7 @@ export class Lobby extends Scene {
     };
     const saved = await saveSignedInPlayerProfile(updatedProfile);
     if (saved) this.playerProfile = updatedProfile;
-    window.alert(saved
+    void gameAlert(saved
       ? `${avatar} ${normalizedName} 프로필을 계정에 저장했습니다.`
       : "프로필을 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.");
     if (saved) void this.showProfileCustomization();
@@ -1185,7 +1201,9 @@ export class Lobby extends Scene {
       this.showOnline();
       return;
     }
-    const password = listing.hasPassword ? window.prompt("방 비밀번호를 입력해 주세요.") : "";
+    const password = listing.hasPassword
+      ? await gamePrompt("방장이 알려 준 비밀번호를 입력해 주세요.", { title: "비밀번호 방", type: "password", okLabel: "참가" })
+      : "";
     if (password === null) return;
     this.onlineMessage = "방에 참가하고 있습니다…";
     this.showOnline();
@@ -1236,12 +1254,12 @@ export class Lobby extends Scene {
     });
     this.button(CX, 470, 620, 110, `초대 코드 ${room.code}`, () => {
       if (!navigator.clipboard) {
-        window.alert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`);
+        void gameAlert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`);
         return;
       }
       void navigator.clipboard.writeText(room.code)
-        .then(() => window.alert("방 코드를 복사했습니다. 친구에게 공유해 주세요."))
-        .catch(() => window.alert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`));
+        .then(() => gameAlert("방 코드를 복사했습니다. 친구에게 공유해 주세요."))
+        .catch(() => gameAlert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`));
     }, { tone: "gold", icon: "copy", iconSize: 44, size: TYPE.label });
 
     this.sectionLabel(630, "참가자");

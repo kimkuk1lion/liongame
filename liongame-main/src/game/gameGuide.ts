@@ -14,7 +14,7 @@ export function openGameGuide(scene: Phaser.Scene) {
 
   layer.add(addScrim(scene, 0.62));
   layer.add(addPanel(scene, centerX, GAME_WINDOW_HEIGHT / 2, panelWidth, panelHeight, { fill: PALETTE.paper, radius: 56 }));
-  layer.add(addText(scene, centerX, panelTop + 92, "게임 방법", { size: TYPE.h1, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
+  layer.add(addText(scene, centerX, panelTop + 92, "게임 방법", { size: TYPE.h1, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
 
   const sections: Array<{ icon: IconKind; color: number; title: string; body: string }> = [
     { icon: "trophy", color: PALETTE.sun, title: "목표", body: "끝까지 살아남는 마지막 구슬이 승리!" },

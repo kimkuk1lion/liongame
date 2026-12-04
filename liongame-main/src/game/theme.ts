@@ -37,6 +37,8 @@ export const PLAYER_COLORS = [0x3f8cff, 0xf2545b, 0x2fbf71, 0xa66bf0] as const;
 export const PLAYER_COLOR_SHADES = [0x1f5fc2, 0xb02f37, 0x1d8a50, 0x7440bd] as const;
 
 export const FONT_FAMILY = '"Gowun Dodum", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+/** Chunky rounded face for titles, button labels and big numbers. */
+export const DISPLAY_FONT_FAMILY = '"Jua", "Gowun Dodum", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
 
 /** Type scale in canvas px. "small" is the floor for any readable copy. */
 export const TYPE = {

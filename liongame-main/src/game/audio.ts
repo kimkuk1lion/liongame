@@ -14,6 +14,8 @@ export type SoundEffect =
 let audioContext: AudioContext | null = null;
 let lastBounceTime = 0;
 let musicGain: GainNode | null = null;
+let sfxBus: AudioNode | null = null;
+let musicLevel = 0;
 let musicTimer: number | null = null;
 let musicStep = 0;
 let nextMusicTime = 0;
@@ -89,6 +91,7 @@ export function playSoundEffect(effect: SoundEffect) {
   if (!settings.sfxEnabled || settings.sfxVolume <= 0) {
     return;
   }
+  vibrate(effect);
 
   const now = context.currentTime;
   if (effect === "bounce") {
@@ -102,21 +105,36 @@ export function playSoundEffect(effect: SoundEffect) {
       tone(context, 250, 520, 0.12, "triangle", volume * 0.28);
       noise(context, 0.09, volume * 0.08, 900);
       break;
-    case "bounce":
-      tone(context, 230, 125, 0.055, "sine", volume * 0.24);
+    case "bounce": {
+      // Small random pitch so repeated bounces don't sound identical.
+      const pitch = 0.9 + Math.random() * 0.2;
+      tone(context, 230 * pitch, 125 * pitch, 0.055, "sine", volume * 0.24);
+      noise(context, 0.025, volume * 0.05, 3200);
       break;
+    }
     case "marbleHit":
-      tone(context, 420, 185, 0.11, "triangle", volume * 0.33);
-      tone(context, 760, 340, 0.075, "sine", volume * 0.12, 0.008);
+      // Glassy "clack": a bright click on top of a short body tone.
+      noise(context, 0.03, volume * 0.22, 6000);
+      tone(context, 1250, 900, 0.05, "sine", volume * 0.16);
+      tone(context, 420, 185, 0.11, "triangle", volume * 0.3, 0.004);
       break;
     case "hole":
-      tone(context, 500, 95, 0.32, "sine", volume * 0.3);
-      tone(context, 260, 70, 0.24, "triangle", volume * 0.14, 0.035);
+      tone(context, 500, 95, 0.3, "sine", volume * 0.3);
+      tone(context, 260, 70, 0.22, "triangle", volume * 0.12, 0.035);
+      // Sparkle chime after the drop.
+      [1319, 1568, 2093].forEach((frequency, index) => {
+        tone(context, frequency, frequency, 0.22, "sine", volume * 0.11, 0.16 + index * 0.06);
+      });
       break;
     case "capture":
-      tone(context, 392, 392, 0.2, "triangle", volume * 0.24);
-      tone(context, 523, 523, 0.24, "triangle", volume * 0.22, 0.09);
-      tone(context, 659, 659, 0.32, "sine", volume * 0.2, 0.18);
+      duckMusic(context, 0.7);
+      // Heavy thump + glass shatter, then the victory arpeggio.
+      tone(context, 160, 45, 0.22, "sine", volume * 0.45);
+      noise(context, 0.28, volume * 0.32, 7000);
+      noise(context, 0.12, volume * 0.2, 1800, 0.01);
+      tone(context, 392, 392, 0.18, "triangle", volume * 0.22, 0.12);
+      tone(context, 523, 523, 0.2, "triangle", volume * 0.2, 0.2);
+      tone(context, 784, 784, 0.32, "sine", volume * 0.2, 0.28);
       break;
     case "item":
       tone(context, 620, 980, 0.16, "sine", volume * 0.24);
@@ -126,6 +144,7 @@ export function playSoundEffect(effect: SoundEffect) {
       tone(context, 560, 740, 0.09, "sine", volume * 0.16);
       break;
     case "gameOver":
+      duckMusic(context, 1.4);
       tone(context, 440, 330, 0.22, "triangle", volume * 0.25);
       tone(context, 330, 220, 0.28, "triangle", volume * 0.22, 0.2);
       tone(context, 220, 165, 0.38, "sine", volume * 0.2, 0.4);
@@ -133,6 +152,49 @@ export function playSoundEffect(effect: SoundEffect) {
     case "ui":
       tone(context, 680, 520, 0.055, "sine", volume * 0.13);
       break;
+  }
+}
+
+/** All sound effects go through one gentle compressor so stacked hits punch without clipping. */
+function getSfxBus(context: AudioContext) {
+  if (!sfxBus) {
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.12;
+    compressor.connect(context.destination);
+    sfxBus = compressor;
+  }
+  return sfxBus;
+}
+
+/** Briefly lower the music under a big moment so the effect reads clearly. */
+function duckMusic(context: AudioContext, seconds: number) {
+  if (!musicGain || musicLevel <= 0) return;
+  const now = context.currentTime;
+  musicGain.gain.cancelScheduledValues(now);
+  musicGain.gain.setTargetAtTime(musicLevel * 0.35, now, 0.02);
+  musicGain.gain.setTargetAtTime(musicLevel, now + seconds, 0.25);
+}
+
+const VIBRATION: Partial<Record<SoundEffect, number | number[]>> = {
+  launch: 12,
+  marbleHit: 18,
+  hole: [20, 40, 30],
+  capture: [35, 30, 70],
+  item: 15,
+  gameOver: [60, 60, 120],
+};
+
+function vibrate(effect: SoundEffect) {
+  const pattern = VIBRATION[effect];
+  if (pattern === undefined || typeof navigator === "undefined" || !navigator.vibrate) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Some browsers block vibration without a user gesture; ignore.
   }
 }
 
@@ -151,7 +213,8 @@ function resumeAudioContext(context: AudioContext) {
 
 function setMusicVolume(volume: number) {
   if (!audioContext || !musicGain) return;
-  musicGain.gain.setTargetAtTime((volume / 100) * 0.42, audioContext.currentTime, 0.08);
+  musicLevel = (volume / 100) * 0.36;
+  musicGain.gain.setTargetAtTime(musicLevel, audioContext.currentTime, 0.08);
 }
 
 function scheduleMusic(context: AudioContext) {
@@ -192,7 +255,7 @@ function scheduleMusicStep(context: AudioContext, step: number, startTime: numbe
   const melodyNote = MUSIC_MELODY[step];
   if (melodyNote !== null) {
     const frequency = midiToFrequency(melodyNote);
-    tone(context, frequency, frequency * 0.97, 0.16, "sine", 0.13, delay, output);
+    tone(context, frequency, frequency * 0.97, 0.16, "sine", 0.1, delay, output);
   }
 }
 
@@ -208,7 +271,7 @@ function tone(
   type: OscillatorType,
   volume: number,
   delay = 0,
-  output: AudioNode = context.destination,
+  output: AudioNode = getSfxBus(context),
 ) {
   const start = context.currentTime + delay;
   const oscillator = context.createOscillator();
@@ -231,7 +294,7 @@ function noise(
   volume: number,
   cutoff: number,
   delay = 0,
-  output: AudioNode = context.destination,
+  output: AudioNode = getSfxBus(context),
 ) {
   const sampleCount = Math.ceil(context.sampleRate * duration);
   const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
