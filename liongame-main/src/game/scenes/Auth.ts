@@ -1,10 +1,10 @@
 import { Scene } from "phaser";
-import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
+import { GAME_WINDOW_WIDTH } from "../../constants";
 import { playSoundEffect } from "../audio";
 import { setGuestMode, isGuestMode, supabase } from "../supabaseClient";
 import { loadAccountMarbleAppearance } from "../appearanceSync";
-import { addGameText } from "../uiText";
-import { attachViewportOverlay } from "../uiKit";
+import { attachViewportOverlay, drawSavannaBackdrop } from "../uiKit";
+import { addLogo, addMascot } from "../brand";
 
 type AuthLaunchData = { forceLogin?: boolean };
 
@@ -22,17 +22,9 @@ export class Auth extends Scene {
   }
 
   async create() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f1e9).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0xfaf9f3).setOrigin(0);
-    const decor = this.add.graphics();
-    decor.lineStyle(2, 0xd9ddd5, 1).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
-    const mark = this.add.graphics();
-    mark.lineStyle(5, 0x315f4b, 0.92).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
-    mark.lineStyle(3, 0x758078, 0.8).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
-    mark.fillStyle(0x315f4b, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
-    addGameText(this, GAME_WINDOW_WIDTH / 2, 440, "사자 구슬 게임", {
-      color: "#26352f", fontSize: 42, fontStyle: "bold",
-    }).setOrigin(0.5);
+    drawSavannaBackdrop(this, { sunY: 330 });
+    addMascot(this, GAME_WINDOW_WIDTH / 2, 300, 230, { kind: "animal", animal: "lion" });
+    addLogo(this, GAME_WINDOW_WIDTH / 2, 560, { subtitle: "당기고, 놓고, 홀인!" });
     if (!this.forceLogin) {
       try {
         const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
@@ -55,32 +47,26 @@ export class Auth extends Scene {
 
   private showLoginPanel() {
     const panel = document.createElement("div");
-    panel.style.cssText = [
-      "box-sizing:border-box", "width:min(520px,90vw)", "padding:32px 36px 28px",
-      "border:1px solid #d9ddd5", "border-radius:22px", "background:#fffdf8",
-      "box-shadow:0 12px 34px rgba(38,53,47,.12)", "color:#26352f",
-      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "text-align:center", "line-height:1.55",
-    ].join(";");
+    panel.className = "lg-card";
     panel.innerHTML = `
-      <div style="font-size:25px;font-weight:700;margin-bottom:7px">로그인</div>
-      <div style="font-size:14px;color:#758078;margin-bottom:20px">기록을 계정에 저장하고 이어서 플레이하세요</div>
-      <form id="email-form" style="margin:0;text-align:left">
-        <label for="email" style="display:block;margin:0 0 5px;font-size:13px;font-weight:700">이메일</label>
-        <input id="email" type="email" autocomplete="email" placeholder="이메일 주소" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #cfd5cc;border-radius:12px;background:#f4f3ed;font-size:16px;color:#26352f;outline-color:#315f4b">
-        <label for="password" style="display:block;margin:0 0 5px;font-size:13px;font-weight:700">비밀번호</label>
-        <input id="password" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)" minlength="6" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #cfd5cc;border-radius:12px;background:#f4f3ed;font-size:16px;color:#26352f;outline-color:#315f4b">
-        <button id="email-login" type="submit" style="width:100%;height:52px;border:1px solid #244b3b;border-radius:12px;background:#315f4b;color:#fffdf8;font-weight:700;font-size:16px;cursor:pointer">이메일 로그인</button>
-        <button id="email-signup" type="button" style="display:block;margin:10px auto 0;padding:7px 12px;border:0;background:transparent;color:#315f4b;font-weight:700;font-size:14px;text-decoration:underline;cursor:pointer">이메일 회원가입</button>
+      <h2>사자 구슬</h2>
+      <p class="lg-sub">로그인하면 기록과 프로필이 계정에 저장돼요</p>
+      <form id="email-form">
+        <label class="lg-label" for="email">이메일</label>
+        <input class="lg-input" id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <label class="lg-label" for="password">비밀번호</label>
+        <input class="lg-input" id="password" type="password" autocomplete="current-password" placeholder="6자 이상" minlength="6" required>
+        <button class="lg-btn lg-btn-primary" id="email-login" type="submit">이메일 로그인</button>
+        <button class="lg-link" id="email-signup" type="button">처음이신가요? 이메일로 회원가입</button>
       </form>
-      <div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#758078;font-size:12px"><span style="height:1px;background:#d9ddd5;flex:1"></span>또는<span style="height:1px;background:#d9ddd5;flex:1"></span></div>
-      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #cfd5cc;border-radius:12px;background:#fffdf8;color:#26352f;font-weight:700;font-size:15px;cursor:pointer">Google 로그인</button>
-      <button id="guest-play" type="button" style="width:100%;height:50px;margin-top:12px;border:1px solid #c69c3e;border-radius:12px;background:#e4b64f;color:#26352f;font-weight:700;font-size:15px;cursor:pointer">게스트로 플레이</button>
-      <div id="auth-message" role="status" style="min-height:22px;margin-top:12px;color:#a84b3a;font-size:13px;line-height:1.5"></div>
-      <div style="margin-top:7px;color:#758078;font-size:12px">게스트 기록은 계정에 저장되지 않습니다</div>
+      <div class="lg-divider">또는</div>
+      <button class="lg-btn" id="google-login" type="button">Google 계정으로 로그인</button>
+      <button class="lg-btn lg-btn-gold" id="guest-play" type="button">게스트로 바로 플레이</button>
+      <div class="lg-message" id="auth-message" role="status" aria-live="polite"></div>
+      <p class="lg-note">게스트 기록은 이 기기에만 남고 계정에 저장되지 않아요</p>
     `;
     attachViewportOverlay(this, panel);
+    panel.style.top = "56vh";
 
     const byId = <T extends HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
     const email = byId<HTMLInputElement>("email");
