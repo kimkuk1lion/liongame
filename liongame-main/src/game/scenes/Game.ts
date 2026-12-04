@@ -623,7 +623,10 @@ export class Game extends Scene {
       });
       room.onSnapshot((snapshot) => {
         system.applyOnlineSnapshot(snapshot);
-        if (pendingForfeitIndex !== null && snapshot.marbles[pendingForfeitIndex]?.alive === false) {
+        const absentPlayerAlreadyForfeited = this.onlinePlayerIds.some((playerId, index) =>
+          !room.players.some((player) => player.playerId === playerId) && snapshot.marbles[index]?.alive === false,
+        );
+        if (onlineDeparturePending && absentPlayerAlreadyForfeited) {
           pendingForfeitIndex = null;
           departureTimer?.remove(false);
           departureTimer = null;
