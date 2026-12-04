@@ -627,12 +627,18 @@ function collision(x1: number, y1: number, x2: number, y2: number, d1: number, d
 }
 
 function rectanglesOverlap(
-  first: { x: number; y: number; width: number; height: number },
-  second: { x: number; y: number; width: number; height: number },
+  first: { x: number; y: number; width: number; height: number; rotation?: number },
+  second: { x: number; y: number; width: number; height: number; rotation?: number },
   padding = 0,
 ) {
-  return Math.abs(first.x - second.x) < (first.width + second.width) / 2 + padding &&
-    Math.abs(first.y - second.y) < (first.height + second.height) / 2 + padding;
+  const firstAngle = first.rotation ?? 0;
+  const secondAngle = second.rotation ?? 0;
+  const firstWidth = Math.abs(Math.cos(firstAngle)) * first.width + Math.abs(Math.sin(firstAngle)) * first.height;
+  const firstHeight = Math.abs(Math.sin(firstAngle)) * first.width + Math.abs(Math.cos(firstAngle)) * first.height;
+  const secondWidth = Math.abs(Math.cos(secondAngle)) * second.width + Math.abs(Math.sin(secondAngle)) * second.height;
+  const secondHeight = Math.abs(Math.sin(secondAngle)) * second.width + Math.abs(Math.cos(secondAngle)) * second.height;
+  return Math.abs(first.x - second.x) < (firstWidth + secondWidth) / 2 + padding &&
+    Math.abs(first.y - second.y) < (firstHeight + secondHeight) / 2 + padding;
 }
 
 function segmentIntersectsObstacle(x1: number, y1: number, x2: number, y2: number, obstacle: GameMap["obstacles"][number]) {

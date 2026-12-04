@@ -10,7 +10,6 @@ import {
 } from "../../constants";
 import { clearSavedProgress, System } from "../../system";
 import type { AiDifficulty } from "../ai";
-import type { ObstacleMaterial } from "../maps";
 import { OnlineRoom, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
@@ -167,7 +166,6 @@ export class Game extends Scene {
     this.add.nineslice(boardX + GAME_WIDTH / 2, boardY + GAME_HEIGHT / 2, "game-ui-panel", undefined,
       GAME_WIDTH + 20, GAME_HEIGHT + 20, 18, 18, 18, 18).setTint(0xf0f6f1);
     this.createMarbleTextures();
-    this.createObstacleTextures();
     const board = this.add.container(boardX, boardY);
     const background = this.add
       .tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, "game-background-grass")
@@ -332,6 +330,7 @@ export class Game extends Scene {
     const marbleShadows: Phaser.GameObjects.Ellipse[] = [];
     const holeImages: Phaser.GameObjects.Image[] = [];
     const obstacleImages: Phaser.GameObjects.Image[] = [];
+    const obstacleShadowImages: Phaser.GameObjects.Image[] = [];
     const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
     const installedObstacleImages: Phaser.GameObjects.Image[] = [];
     let renderedObstacleSignature = "";
@@ -403,16 +402,23 @@ export class Game extends Scene {
 
         if (args.installedObstacles.length > renderedInstalledObstacleCount) {
           args.installedObstacles.slice(renderedInstalledObstacleCount).forEach((obstacle) => {
-            const x = obstacle.x - obstacle.width / 2;
-            const y = obstacle.y - obstacle.height / 2;
-            terrain.fillStyle(0x17231d, 0.32).fillRoundedRect(x + 2, y + 5, obstacle.width, obstacle.height, 5);
             const horizontal = obstacle.width >= obstacle.height;
-            const image = this.add.image(obstacle.x, obstacle.y, `obstacle-${args.map.obstacleMaterial}`)
-              .setDisplaySize(horizontal ? obstacle.height : obstacle.width, horizontal ? obstacle.width : obstacle.height)
-              .setRotation(horizontal ? Math.PI / 2 : 0)
+            const displayWidth = horizontal ? obstacle.height : obstacle.width;
+            const displayHeight = horizontal ? obstacle.width : obstacle.height;
+            const rotation = horizontal ? Math.PI / 2 : 0;
+            const shadow = this.add.image(obstacle.x + 3, obstacle.y + 5, "kenney-block")
+              .setDisplaySize(displayWidth, displayHeight)
+              .setRotation(rotation)
+              .setTint(OBSTACLE_SHADOW_TINT)
+              .setAlpha(0.42)
+              .setDepth(-40);
+            const image = this.add.image(obstacle.x, obstacle.y, "kenney-block")
+              .setDisplaySize(displayWidth, displayHeight)
+              .setRotation(rotation)
+              .setTint(OBSTACLE_TINT)
               .setDepth(-39);
             installedObstacleImages.push(image);
-            board.add(image);
+            board.add([shadow, image]);
           });
           renderedInstalledObstacleCount = args.installedObstacles.length;
         }
@@ -424,21 +430,26 @@ export class Game extends Scene {
           terrain.clear();
           terrain.fillStyle(args.map.backgroundColor, 0.08).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
           obstacleImages.splice(0).forEach((image) => image.destroy());
+          obstacleShadowImages.splice(0).forEach((image) => image.destroy());
           if (args.obstaclesEnabled) {
             args.map.obstacles.forEach((obstacle) => {
-              const x = obstacle.x - obstacle.width / 2;
-              const y = obstacle.y - obstacle.height / 2;
-              terrain.fillStyle(0x17231d, 0.28);
-              terrain.fillRoundedRect(x + 2, y + 5, obstacle.width, obstacle.height, 5);
-              const block = this.add.image(obstacle.x, obstacle.y, obstacleTextureKey(obstacle.kind, obstacle.variant))
+              const texture = obstacleTextureKey(obstacle.kind, obstacle.variant);
+              const shadow = this.add.image(obstacle.x + 3, obstacle.y + 5, texture)
                 .setDisplaySize(obstacle.width, obstacle.height)
                 .setRotation(obstacle.rotation ?? 0)
-                .setTint(obstacle.kind === "rotating" ? 0xffffff : obstacleTint(args.map.obstacleMaterial))
+                .setTint(OBSTACLE_SHADOW_TINT)
+                .setAlpha(0.42)
+                .setDepth(-41);
+              const block = this.add.image(obstacle.x, obstacle.y, texture)
+                .setDisplaySize(obstacle.width, obstacle.height)
+                .setRotation(obstacle.rotation ?? 0)
+                .setTint(OBSTACLE_TINT)
                 .setDepth(-40);
+              obstacleShadowImages.push(shadow);
               obstacleImages.push(block);
             });
           }
-          board.add(obstacleImages);
+          board.add([...obstacleShadowImages, ...obstacleImages]);
           terrain.fillStyle(0xffffff, 0.018).fillEllipse(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH * 0.84, GAME_HEIGHT * 0.72);
           terrain.lineStyle(2, 0x263b31, 0.75);
           terrain.strokeRoundedRect(8, 8, GAME_WIDTH - 16, GAME_HEIGHT - 16, 12);
@@ -452,7 +463,10 @@ export class Game extends Scene {
           renderedMapIndex = args.mapIndex;
           renderedObstacleSignature = obstacleSignature;
         }
-        args.map.obstacles.forEach((obstacle, index) => obstacleImages[index]?.setRotation(obstacle.rotation ?? 0));
+        args.map.obstacles.forEach((obstacle, index) => {
+          obstacleImages[index]?.setRotation(obstacle.rotation ?? 0);
+          obstacleShadowImages[index]?.setRotation(obstacle.rotation ?? 0);
+        });
 
         if (this.onlineRoom && this.onlineLocalShotPending && previousState === "moving" && args.state !== "moving") {
           this.onlineLocalShotPending = false;
@@ -1182,50 +1196,6 @@ export class Game extends Scene {
     });
   }
 
-  private createObstacleTextures() {
-    const source = this.textures.get("kenney-block").getSourceImage() as HTMLImageElement;
-    const palettes: Record<ObstacleMaterial, { shadow: string; base: string; highlight: string }> = {
-      moss: { shadow: "#087a4c", base: "#19c779", highlight: "#c0ffe2" },
-      stone: { shadow: "#0c5f8d", base: "#29a9e8", highlight: "#c7f0ff" },
-      sandstone: { shadow: "#9b5a00", base: "#f5b500", highlight: "#fff2a3" },
-    };
-
-    (Object.keys(palettes) as ObstacleMaterial[]).forEach((material) => {
-      const key = `obstacle-${material}`;
-      if (this.textures.exists(key)) return;
-      const texture = this.textures.createCanvas(key, source.width, source.height);
-      if (!texture) return;
-      const context = texture.getContext();
-      context.drawImage(source, 0, 0);
-      const image = context.getImageData(0, 0, source.width, source.height);
-      const { data } = image;
-      const palette = palettes[material];
-      const shadow = this.hexRgb(palette.shadow);
-      const base = this.hexRgb(palette.base);
-      const highlight = this.hexRgb(palette.highlight);
-
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] === 0) continue;
-        const brightness = (data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722) / 255;
-        const shade = Math.max(0, Math.min(1, (brightness - 0.08) / 0.72));
-        const colorA = shade < 0.58 ? shadow : base;
-        const colorB = shade < 0.58 ? base : highlight;
-        const amount = shade < 0.58 ? shade / 0.58 : (shade - 0.58) / 0.42;
-        data[i] = Math.round(colorA[0] + (colorB[0] - colorA[0]) * amount);
-        data[i + 1] = Math.round(colorA[1] + (colorB[1] - colorA[1]) * amount);
-        data[i + 2] = Math.round(colorA[2] + (colorB[2] - colorA[2]) * amount);
-      }
-
-      context.putImageData(image, 0, 0);
-      texture.refresh();
-    });
-  }
-
-  private hexRgb(value: string): [number, number, number] {
-    const color = Number.parseInt(value.slice(1), 16);
-    return [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
-  }
-
   private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
     const textureKey = `player-box-background-card-${playerIndex}-${width}x${height}`;
     if (this.textures.exists(textureKey)) return textureKey;
@@ -1286,11 +1256,8 @@ function obstacleTextureKey(kind: "fixed" | "corner" | "rotating" | undefined, v
   return "kenney-block";
 }
 
-function obstacleTint(material: ObstacleMaterial) {
-  if (material === "stone") return 0x9dccdf;
-  if (material === "sandstone") return 0xf2d39a;
-  return 0xb4d5a8;
-}
+const OBSTACLE_TINT = 0xcbbd99;
+const OBSTACLE_SHADOW_TINT = 0x354039;
 
 function randomObstacleSeed() {
   return (Math.random() * 0xffffffff) >>> 0;
