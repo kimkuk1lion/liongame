@@ -19,16 +19,27 @@ function uiTextScale(scene: Scene) {
   return Math.min(2, 0.84 / Math.max(displayScale, 0.25));
 }
 
-/** Keep DOM dialogs at a readable CSS size while Phaser scales its canvas. */
-export function scaleDomOverlay(scene: Scene, overlay: Phaser.GameObjects.DOMElement) {
-  const updateScale = () => {
-    const displayScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
-    overlay.setScale(0.9 / Math.max(displayScale, 0.25));
+/** Keep HTML dialogs at normal CSS size instead of shrinking them with the game canvas. */
+export function attachViewportOverlay(scene: Scene, element: HTMLElement) {
+  Object.assign(element.style, {
+    position: "fixed",
+    left: "50vw",
+    top: "50vh",
+    transform: "translate(-50%, -50%)",
+    zIndex: "1000",
+    pointerEvents: "auto",
+    margin: "0",
+  });
+  document.body.appendChild(element);
+
+  const remove = () => {
+    element.remove();
+    scene.events.off("shutdown", remove);
+    scene.events.off("destroy", remove);
   };
-  updateScale();
-  scene.scale.on("resize", updateScale);
-  overlay.once("destroy", () => scene.scale.off("resize", updateScale));
-  return overlay;
+  scene.events.once("shutdown", remove);
+  scene.events.once("destroy", remove);
+  return remove;
 }
 
 export function addUiPanel(

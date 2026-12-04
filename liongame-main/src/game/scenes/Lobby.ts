@@ -41,7 +41,7 @@ import {
   sendFriendRequest,
 } from "../friends";
 import { addGameText, fitGameText } from "../uiText";
-import { addUiActionButton, addUiButton, addUiPanel, scaleDomOverlay, UI_COLORS } from "../uiKit";
+import { addUiActionButton, addUiButton, addUiPanel, attachViewportOverlay, UI_COLORS } from "../uiKit";
 import { openGameGuide } from "../gameGuide";
 
 export class Lobby extends Scene {
@@ -1025,7 +1025,7 @@ export class Lobby extends Scene {
         </div>
       </form>
     `;
-    this.keep(scaleDomOverlay(this, this.add.dom(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, panel).setOrigin(0.5).setDepth(101)));
+    this.viewCleanups.push(attachViewportOverlay(this, panel));
 
     const form = panel.querySelector<HTMLFormElement>("#room-create-form")!;
     const titleInput = panel.querySelector<HTMLInputElement>("#room-title")!;
