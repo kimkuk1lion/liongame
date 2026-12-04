@@ -1,23 +1,561 @@
-import type { Scene } from "phaser";
+import { GameObjects, Geom, type Scene } from "phaser";
+import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
+import { FONT_FAMILY, PALETTE, RADIUS, TONES, TYPE, hex, shiftColor, type Tone } from "./theme";
 
-export const UI_COLORS = {
-  ink: 0x26352f,
-  green: 0x315f4b,
-  greenDark: 0x244b3b,
-  cream: 0xf8f6ef,
-  paper: 0xfffdf8,
-  line: 0xd9ddd5,
-  muted: 0x758078,
-  gold: 0xe4b64f,
-  red: 0xc8644f,
-} as const;
+export { PALETTE, TYPE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex } from "./theme";
+export type { Tone } from "./theme";
 
-export type UiButtonTone = "primary" | "secondary" | "quiet" | "danger";
+const OUTLINE = 5;
 
-function uiTextScale(scene: Scene) {
-  const measuredScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
-  const displayScale = Number.isFinite(measuredScale) && measuredScale > 0 ? measuredScale : 0.42;
-  return Math.max(1, Math.min(2, 0.84 / displayScale));
+/* ------------------------------------------------------------------ text */
+
+export type TextOptions = {
+  size?: number;
+  color?: number | string;
+  bold?: boolean;
+  stroke?: number;
+  strokeWidth?: number;
+  align?: "left" | "center" | "right";
+  wrap?: number;
+  lineSpacing?: number;
+  originX?: number;
+  originY?: number;
+  shadow?: boolean;
+};
+
+/** Text in canvas px (no hidden multipliers), with room for Hangul ascenders. */
+export function addText(scene: Scene, x: number, y: number, content: string | string[], options: TextOptions = {}) {
+  const size = options.size ?? TYPE.body;
+  const color = options.color === undefined ? hex(PALETTE.ink)
+    : typeof options.color === "number" ? hex(options.color) : options.color;
+  const text = scene.add.text(x, y, content, {
+    fontFamily: FONT_FAMILY,
+    fontSize: `${Math.round(size)}px`,
+    fontStyle: options.bold === false ? "normal" : "bold",
+    color,
+    align: options.align ?? "center",
+    lineSpacing: options.lineSpacing ?? Math.round(size * 0.22),
+    padding: { top: Math.round(size * 0.18), bottom: Math.round(size * 0.2), left: 4, right: 4 },
+    ...(options.wrap ? { wordWrap: { width: options.wrap, useAdvancedWrap: true } } : {}),
+    ...(options.stroke !== undefined ? { stroke: hex(options.stroke), strokeThickness: options.strokeWidth ?? Math.max(6, Math.round(size * 0.16)) } : {}),
+  }).setOrigin(options.originX ?? 0.5, options.originY ?? 0.5);
+  if (options.shadow) text.setShadow(0, Math.max(3, Math.round(size * 0.07)), "rgba(61,35,20,0.35)", 0, true, true);
+  return text;
+}
+
+/** Shrinks a text object so it never escapes its slot. */
+export function fitText(text: Phaser.GameObjects.Text, maxWidth: number, maxHeight = Number.POSITIVE_INFINITY) {
+  text.setScale(1);
+  const scale = Math.min(1, maxWidth / Math.max(1, text.width), maxHeight / Math.max(1, text.height));
+  text.setScale(scale);
+  return text;
+}
+
+/* ----------------------------------------------------------------- icons */
+
+export type IconKind =
+  | "trophy" | "friends" | "profile" | "sound" | "map" | "book" | "gear" | "home"
+  | "play" | "globe" | "back" | "close" | "check" | "lock" | "users" | "robot" | "copy" | "plus";
+
+/** Small vector icons drawn with Graphics so they stay crisp at any scale. */
+export function drawIcon(g: Phaser.GameObjects.Graphics, kind: IconKind, cx: number, cy: number, size: number, color: number) {
+  const s = size / 100;
+  const line = Math.max(4, 10 * s);
+  g.fillStyle(color, 1);
+  g.lineStyle(line, color, 1);
+  switch (kind) {
+    case "trophy":
+      g.fillRoundedRect(cx - 28 * s, cy - 40 * s, 56 * s, 46 * s, { tl: 4 * s, tr: 4 * s, bl: 26 * s, br: 26 * s });
+      g.strokeCircle(cx - 32 * s, cy - 22 * s, 14 * s);
+      g.strokeCircle(cx + 32 * s, cy - 22 * s, 14 * s);
+      g.fillRect(cx - 7 * s, cy + 4 * s, 14 * s, 20 * s);
+      g.fillRoundedRect(cx - 26 * s, cy + 22 * s, 52 * s, 16 * s, 5 * s);
+      break;
+    case "friends":
+      g.fillCircle(cx - 18 * s, cy - 18 * s, 16 * s);
+      g.fillCircle(cx + 20 * s, cy - 14 * s, 13 * s);
+      g.fillRoundedRect(cx - 46 * s, cy + 4 * s, 56 * s, 36 * s, { tl: 26 * s, tr: 26 * s, bl: 6 * s, br: 6 * s });
+      g.fillRoundedRect(cx + 2 * s, cy + 6 * s, 44 * s, 32 * s, { tl: 20 * s, tr: 20 * s, bl: 6 * s, br: 6 * s });
+      break;
+    case "users":
+    case "profile":
+      g.fillCircle(cx, cy - 18 * s, 20 * s);
+      g.fillRoundedRect(cx - 34 * s, cy + 8 * s, 68 * s, 34 * s, { tl: 30 * s, tr: 30 * s, bl: 8 * s, br: 8 * s });
+      break;
+    case "sound":
+      g.fillRect(cx - 40 * s, cy - 14 * s, 20 * s, 28 * s);
+      g.fillTriangle(cx - 24 * s, cy - 14 * s, cx + 6 * s, cy - 38 * s, cx + 6 * s, cy + 38 * s);
+      g.fillTriangle(cx - 24 * s, cy - 14 * s, cx + 6 * s, cy + 38 * s, cx - 24 * s, cy + 14 * s);
+      g.beginPath(); g.arc(cx + 10 * s, cy, 20 * s, -0.9, 0.9); g.strokePath();
+      g.beginPath(); g.arc(cx + 10 * s, cy, 38 * s, -0.9, 0.9); g.strokePath();
+      break;
+    case "map":
+      g.fillPoints([
+        { x: cx - 42 * s, y: cy - 28 * s }, { x: cx - 14 * s, y: cy - 40 * s }, { x: cx + 14 * s, y: cy - 28 * s },
+        { x: cx + 42 * s, y: cy - 40 * s }, { x: cx + 42 * s, y: cy + 28 * s }, { x: cx + 14 * s, y: cy + 40 * s },
+        { x: cx - 14 * s, y: cy + 28 * s }, { x: cx - 42 * s, y: cy + 40 * s },
+      ], true);
+      g.lineStyle(Math.max(3, 6 * s), shiftColor(color, color === PALETTE.white ? -0.35 : 0.45), 1);
+      g.lineBetween(cx - 14 * s, cy - 40 * s, cx - 14 * s, cy + 28 * s);
+      g.lineBetween(cx + 14 * s, cy - 28 * s, cx + 14 * s, cy + 40 * s);
+      break;
+    case "book":
+      g.fillRoundedRect(cx - 42 * s, cy - 34 * s, 40 * s, 70 * s, 6 * s);
+      g.fillRoundedRect(cx + 2 * s, cy - 34 * s, 40 * s, 70 * s, 6 * s);
+      break;
+    case "gear": {
+      for (let i = 0; i < 8; i += 1) {
+        const a = (Math.PI / 4) * i;
+        g.fillCircle(cx + Math.cos(a) * 34 * s, cy + Math.sin(a) * 34 * s, 11 * s);
+      }
+      g.fillCircle(cx, cy, 32 * s);
+      g.fillStyle(shiftColor(color, color === PALETTE.white ? -0.5 : 0.7), 1);
+      g.fillCircle(cx, cy, 13 * s);
+      break;
+    }
+    case "home":
+      g.fillTriangle(cx - 44 * s, cy - 2 * s, cx, cy - 42 * s, cx + 44 * s, cy - 2 * s);
+      g.fillRect(cx - 30 * s, cy - 6 * s, 60 * s, 44 * s);
+      break;
+    case "play":
+      g.fillTriangle(cx - 26 * s, cy - 38 * s, cx + 38 * s, cy, cx - 26 * s, cy + 38 * s);
+      break;
+    case "globe":
+      g.strokeCircle(cx, cy, 38 * s);
+      g.strokeEllipse(cx, cy, 36 * s, 76 * s);
+      g.lineBetween(cx - 38 * s, cy, cx + 38 * s, cy);
+      break;
+    case "back":
+      g.lineStyle(Math.max(6, 14 * s), color, 1);
+      g.lineBetween(cx + 30 * s, cy, cx - 26 * s, cy);
+      g.lineBetween(cx - 30 * s, cy, cx - 4 * s, cy - 26 * s);
+      g.lineBetween(cx - 30 * s, cy, cx - 4 * s, cy + 26 * s);
+      break;
+    case "close":
+      g.lineStyle(Math.max(6, 14 * s), color, 1);
+      g.lineBetween(cx - 28 * s, cy - 28 * s, cx + 28 * s, cy + 28 * s);
+      g.lineBetween(cx + 28 * s, cy - 28 * s, cx - 28 * s, cy + 28 * s);
+      break;
+    case "check":
+      g.lineStyle(Math.max(6, 14 * s), color, 1);
+      g.lineBetween(cx - 32 * s, cy + 2 * s, cx - 8 * s, cy + 26 * s);
+      g.lineBetween(cx - 8 * s, cy + 26 * s, cx + 34 * s, cy - 24 * s);
+      break;
+    case "lock":
+      g.beginPath(); g.arc(cx, cy - 12 * s, 20 * s, Math.PI, 0); g.strokePath();
+      g.lineBetween(cx - 20 * s, cy - 12 * s, cx - 20 * s, cy + 2 * s);
+      g.lineBetween(cx + 20 * s, cy - 12 * s, cx + 20 * s, cy + 2 * s);
+      g.fillRoundedRect(cx - 32 * s, cy - 2 * s, 64 * s, 44 * s, 8 * s);
+      break;
+    case "robot":
+      g.fillRoundedRect(cx - 36 * s, cy - 24 * s, 72 * s, 56 * s, 14 * s);
+      g.lineBetween(cx, cy - 26 * s, cx, cy - 40 * s);
+      g.fillCircle(cx, cy - 42 * s, 7 * s);
+      g.fillStyle(shiftColor(color, color === PALETTE.white ? -0.6 : 0.8), 1);
+      g.fillCircle(cx - 15 * s, cy, 8 * s);
+      g.fillCircle(cx + 15 * s, cy, 8 * s);
+      break;
+    case "copy":
+      g.lineStyle(Math.max(4, 9 * s), color, 1);
+      g.strokeRoundedRect(cx - 34 * s, cy - 22 * s, 46 * s, 56 * s, 8 * s);
+      g.strokeRoundedRect(cx - 12 * s, cy - 40 * s, 46 * s, 56 * s, 8 * s);
+      break;
+    case "plus":
+      g.lineStyle(Math.max(6, 16 * s), color, 1);
+      g.lineBetween(cx - 32 * s, cy, cx + 32 * s, cy);
+      g.lineBetween(cx, cy - 32 * s, cx, cy + 32 * s);
+      break;
+  }
+}
+
+/* ---------------------------------------------------------------- panels */
+
+export type PanelOptions = {
+  fill?: number;
+  shade?: number;
+  radius?: number;
+  depth?: number;
+  outline?: number | null;
+  outlineWidth?: number;
+  alpha?: number;
+};
+
+/** A chunky card: soft drop shadow, darker bottom lip, ink outline. */
+export class ClayPanel extends GameObjects.Container {
+  private graphics: Phaser.GameObjects.Graphics;
+  private options: Required<Omit<PanelOptions, "outline">> & { outline: number | null };
+
+  constructor(scene: Scene, x: number, y: number, public panelWidth: number, public panelHeight: number, options: PanelOptions = {}) {
+    super(scene, x, y);
+    this.options = {
+      fill: options.fill ?? PALETTE.paper,
+      shade: options.shade ?? PALETTE.creamShade,
+      radius: options.radius ?? RADIUS.lg,
+      depth: options.depth ?? 10,
+      outline: options.outline === undefined ? PALETTE.ink : options.outline,
+      outlineWidth: options.outlineWidth ?? OUTLINE,
+      alpha: options.alpha ?? 1,
+    };
+    this.graphics = scene.add.graphics();
+    this.add(this.graphics);
+    this.setSize(panelWidth, panelHeight);
+    this.redraw();
+    scene.add.existing(this);
+  }
+
+  setFill(fill: number, shade?: number) {
+    this.options.fill = fill;
+    if (shade !== undefined) this.options.shade = shade;
+    return this.redraw();
+  }
+
+  setOutline(color: number | null, width?: number) {
+    this.options.outline = color;
+    if (width !== undefined) this.options.outlineWidth = width;
+    return this.redraw();
+  }
+
+  redraw() {
+    const { fill, shade, radius, depth, outline, outlineWidth, alpha } = this.options;
+    const w = this.panelWidth;
+    const h = this.panelHeight;
+    const r = Math.min(radius, (h - depth) / 2, w / 2);
+    const g = this.graphics.clear();
+    g.fillStyle(0x3d2314, 0.16 * alpha).fillRoundedRect(-w / 2 + 6, -h / 2 + 14, w, h, r);
+    g.fillStyle(shade, alpha).fillRoundedRect(-w / 2, -h / 2 + depth, w, h - depth, r);
+    if (outline !== null) g.lineStyle(outlineWidth, outline, 0.92 * alpha).strokeRoundedRect(-w / 2, -h / 2 + depth, w, h - depth, r);
+    g.fillStyle(fill, alpha).fillRoundedRect(-w / 2, -h / 2, w, h - depth, r);
+    if (outline !== null) g.lineStyle(outlineWidth, outline, 0.92 * alpha).strokeRoundedRect(-w / 2, -h / 2, w, h - depth, r);
+    return this;
+  }
+}
+
+export function addPanel(scene: Scene, x: number, y: number, width: number, height: number, options: PanelOptions = {}) {
+  return new ClayPanel(scene, x, y, width, height, options);
+}
+
+/* --------------------------------------------------------------- buttons */
+
+export type ButtonOptions = {
+  tone?: Tone;
+  size?: number;
+  subtitle?: string;
+  icon?: IconKind;
+  iconSize?: number;
+  layout?: "row" | "stack";
+  radius?: number;
+  depth?: number;
+  selected?: boolean;
+  disabled?: boolean;
+  sound?: () => void;
+};
+
+/** Pressable 3D button. Fires on release so a drag-away cancels the tap. */
+export class ClayButton extends GameObjects.Container {
+  private face: Phaser.GameObjects.Graphics;
+  private iconGraphics: Phaser.GameObjects.Graphics;
+  private label: Phaser.GameObjects.Text;
+  private subtitleText?: Phaser.GameObjects.Text;
+  private pressed = false;
+  private hovered = false;
+  private tone: Tone;
+  private enabled: boolean;
+  private selected: boolean;
+
+  constructor(
+    scene: Scene,
+    x: number,
+    y: number,
+    private buttonWidth: number,
+    private buttonHeight: number,
+    labelText: string,
+    private action: () => void,
+    private options: ButtonOptions = {},
+  ) {
+    super(scene, x, y);
+    this.tone = options.tone ?? "neutral";
+    this.enabled = !options.disabled;
+    this.selected = options.selected ?? false;
+    this.face = scene.add.graphics();
+    this.iconGraphics = scene.add.graphics();
+    const size = options.size ?? TYPE.label;
+    this.label = addText(scene, 0, 0, labelText, { size, color: TONES[this.tone].text });
+    if (options.subtitle) {
+      this.subtitleText = addText(scene, 0, 0, options.subtitle, {
+        size: Math.max(TYPE.small, Math.round(size * 0.6)), bold: false, color: TONES[this.tone].text,
+      }).setAlpha(0.88);
+    }
+    this.add([this.face, this.iconGraphics, this.label, ...(this.subtitleText ? [this.subtitleText] : [])]);
+    this.setSize(buttonWidth, buttonHeight);
+    this.setInteractive(new Geom.Rectangle(0, 0, buttonWidth, buttonHeight), Geom.Rectangle.Contains);
+    if (this.input) this.input.cursor = "pointer";
+    this.on("pointerover", () => { this.hovered = true; this.redraw(); });
+    this.on("pointerout", () => { this.hovered = false; this.pressed = false; this.redraw(); });
+    this.on("pointerdown", () => { if (this.enabled) { this.pressed = true; this.redraw(); } });
+    this.on("pointerup", () => {
+      if (!this.pressed || !this.enabled) return;
+      this.pressed = false;
+      this.redraw();
+      this.options.sound?.();
+      this.action();
+    });
+    this.redraw();
+    scene.add.existing(this);
+  }
+
+  setText(value: string) {
+    this.label.setText(value);
+    return this.redraw();
+  }
+
+  setSubtitle(value: string) {
+    this.subtitleText?.setText(value);
+    return this.redraw();
+  }
+
+  setTone(tone: Tone) {
+    this.tone = tone;
+    return this.redraw();
+  }
+
+  setSelected(selected: boolean) {
+    this.selected = selected;
+    return this.redraw();
+  }
+
+  setEnabled(enabled: boolean) {
+    this.enabled = enabled;
+    return this.redraw();
+  }
+
+  redraw() {
+    if (!this.scene) return this;
+    const w = this.buttonWidth;
+    const h = this.buttonHeight;
+    const depth = this.options.depth ?? Math.max(7, Math.min(14, Math.round(h * 0.09)));
+    const offset = this.pressed ? depth - 3 : 0;
+    const colors = TONES[this.tone];
+    const faceColor = this.hovered && this.enabled ? shiftColor(colors.face, 0.12) : colors.face;
+    const faceHeight = h - depth;
+    const r = Math.min(this.options.radius ?? RADIUS.md, faceHeight / 2);
+    const left = -w / 2;
+    const top = -h / 2;
+    const g = this.face.clear();
+    g.fillStyle(0x3d2314, 0.18).fillRoundedRect(left + 5, top + depth + 8, w, faceHeight, r);
+    g.fillStyle(colors.shade, 1).fillRoundedRect(left, top + depth, w, faceHeight, r);
+    g.lineStyle(OUTLINE, PALETTE.ink, 0.92).strokeRoundedRect(left, top + depth, w, faceHeight, r);
+    g.fillStyle(faceColor, 1).fillRoundedRect(left, top + offset, w, faceHeight, r);
+    g.fillStyle(0xffffff, this.tone === "neutral" ? 0.55 : 0.22)
+      .fillRoundedRect(left + 14, top + offset + 9, w - 28, Math.max(8, faceHeight * 0.3), Math.min(r * 0.7, faceHeight * 0.15));
+    if (this.selected) {
+      g.lineStyle(OUTLINE + 4, PALETTE.sun, 1).strokeRoundedRect(left - 7, top + offset - 7, w + 14, faceHeight + 14, r + 6);
+    }
+    g.lineStyle(OUTLINE, PALETTE.ink, 0.92).strokeRoundedRect(left, top + offset, w, faceHeight, r);
+
+    const centerY = top + offset + faceHeight / 2;
+    const textColor = hex(colors.text);
+    this.label.setColor(textColor);
+    this.subtitleText?.setColor(textColor);
+    const iconSize = this.options.iconSize ?? Math.round(faceHeight * 0.5);
+    const stack = this.options.layout === "stack";
+    const hasIcon = Boolean(this.options.icon);
+    const padding = Math.min(44, w * 0.08);
+    this.iconGraphics.clear();
+    if (stack) {
+      const labelHeight = this.label.height;
+      const totalHeight = (hasIcon ? iconSize + 10 : 0) + labelHeight;
+      const startY = centerY - totalHeight / 2;
+      if (hasIcon) drawIcon(this.iconGraphics, this.options.icon!, 0, startY + iconSize / 2, iconSize, colors.text);
+      this.label.setPosition(0, startY + (hasIcon ? iconSize + 10 : 0) + labelHeight / 2);
+      fitText(this.label, w - padding);
+    } else {
+      const iconSpace = hasIcon ? iconSize + 22 : 0;
+      const textWidth = w - padding * 2 - iconSpace;
+      fitText(this.label, textWidth);
+      if (this.subtitleText) fitText(this.subtitleText, textWidth);
+      const blockWidth = Math.max(this.label.displayWidth, this.subtitleText?.displayWidth ?? 0);
+      const contentWidth = iconSpace + blockWidth;
+      const startX = -contentWidth / 2;
+      if (hasIcon) drawIcon(this.iconGraphics, this.options.icon!, startX + iconSize / 2, centerY, iconSize, colors.text);
+      const textX = startX + iconSpace + blockWidth / 2;
+      if (this.subtitleText) {
+        const gap = 4;
+        const total = this.label.displayHeight + this.subtitleText.displayHeight + gap;
+        this.label.setPosition(textX, centerY - total / 2 + this.label.displayHeight / 2);
+        this.subtitleText.setPosition(textX, centerY + total / 2 - this.subtitleText.displayHeight / 2);
+      } else {
+        this.label.setPosition(textX, centerY);
+      }
+    }
+    this.setAlpha(this.enabled ? 1 : 0.5);
+    return this;
+  }
+}
+
+export function addButton(
+  scene: Scene,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  label: string,
+  action: () => void,
+  options: ButtonOptions = {},
+) {
+  return new ClayButton(scene, x, y, width, height, label, action, options);
+}
+
+/* --------------------------------------------------------------- toggles */
+
+export class ClayToggle extends GameObjects.Container {
+  private graphics: Phaser.GameObjects.Graphics;
+  private knob: Phaser.GameObjects.Arc;
+
+  constructor(scene: Scene, x: number, y: number, private value: boolean, private onChange: (value: boolean) => void) {
+    super(scene, x, y);
+    this.graphics = scene.add.graphics();
+    this.knob = scene.add.circle(0, 0, 32, PALETTE.white).setStrokeStyle(OUTLINE, PALETTE.ink, 0.92);
+    this.add([this.graphics, this.knob]);
+    this.setSize(170, 90);
+    this.setInteractive(new Geom.Rectangle(0, 0, 170, 90), Geom.Rectangle.Contains);
+    if (this.input) this.input.cursor = "pointer";
+    this.on("pointerup", () => {
+      this.value = !this.value;
+      this.redraw(true);
+      this.onChange(this.value);
+    });
+    this.redraw(false);
+    scene.add.existing(this);
+  }
+
+  private redraw(animate: boolean) {
+    this.graphics.clear()
+      .fillStyle(this.value ? PALETTE.grass : 0xcab79a, 1)
+      .fillRoundedRect(-80, -38, 160, 76, 38)
+      .lineStyle(OUTLINE, PALETTE.ink, 0.92)
+      .strokeRoundedRect(-80, -38, 160, 76, 38);
+    const target = this.value ? 42 : -42;
+    if (animate) this.scene.tweens.add({ targets: this.knob, x: target, duration: 140, ease: "Back.easeOut" });
+    else this.knob.setX(target);
+  }
+}
+
+/* --------------------------------------------------------------- sliders */
+
+/** Horizontal volume slider; returns a cleanup for its scene-level listeners. */
+export function addSlider(
+  scene: Scene,
+  x: number,
+  y: number,
+  width: number,
+  value: number,
+  onChange: (value: number) => void,
+  options: { color?: number; enabled?: () => boolean } = {},
+) {
+  const container = scene.add.container(x, y);
+  const track = scene.add.graphics();
+  const knob = scene.add.circle(0, 0, 30, PALETTE.white).setStrokeStyle(OUTLINE, PALETTE.ink, 0.92);
+  const hit = scene.add.rectangle(0, 0, width + 60, 96, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+  container.add([track, knob, hit]);
+  const left = -width / 2;
+  let current = value;
+  const draw = () => {
+    const enabled = options.enabled?.() ?? true;
+    const fill = enabled ? options.color ?? PALETTE.orange : 0xb8a88d;
+    track.clear()
+      .fillStyle(0xe6d3b0, 1).fillRoundedRect(left, -14, width, 28, 14)
+      .fillStyle(fill, 1).fillRoundedRect(left, -14, Math.max(28, width * current / 100), 28, 14)
+      .lineStyle(4, PALETTE.ink, 0.85).strokeRoundedRect(left, -14, width, 28, 14);
+    knob.setX(left + width * current / 100).setAlpha(enabled ? 1 : 0.7);
+  };
+  let dragging = false;
+  const setFromPointer = (pointer: Phaser.Input.Pointer) => {
+    const local = pointer.x - (container.x + (container.parentContainer?.x ?? 0));
+    current = Math.round(Math.max(0, Math.min(1, (local - left) / width)) * 100);
+    draw();
+    onChange(current);
+  };
+  const onMove = (pointer: Phaser.Input.Pointer) => { if (dragging) setFromPointer(pointer); };
+  const onUp = () => { dragging = false; };
+  hit.on("pointerdown", (pointer: Phaser.Input.Pointer) => { dragging = true; setFromPointer(pointer); });
+  scene.input.on("pointermove", onMove);
+  scene.input.on("pointerup", onUp);
+  scene.input.on("pointerupoutside", onUp);
+  const cleanup = () => {
+    scene.input.off("pointermove", onMove);
+    scene.input.off("pointerup", onUp);
+    scene.input.off("pointerupoutside", onUp);
+  };
+  scene.events.once("shutdown", cleanup);
+  container.once("destroy", cleanup);
+  draw();
+  return { container, redraw: draw, cleanup };
+}
+
+/* -------------------------------------------------------------- backdrop */
+
+/** Warm savanna sky with a slow-turning sun and rolling hills. */
+export function drawSavannaBackdrop(scene: Scene, options: { sunX?: number; sunY?: number; sun?: boolean; hills?: boolean } = {}) {
+  const width = GAME_WINDOW_WIDTH;
+  const height = GAME_WINDOW_HEIGHT;
+  const layer = scene.add.container(0, 0).setDepth(-1000);
+  const sky = scene.add.graphics();
+  sky.fillGradientStyle(PALETTE.skyTop, PALETTE.skyTop, PALETTE.skyBottom, PALETTE.skyBottom, 1);
+  sky.fillRect(0, 0, width, height);
+  layer.add(sky);
+
+  if (options.sun !== false) {
+    const sunX = options.sunX ?? width / 2;
+    const sunY = options.sunY ?? 360;
+    const rays = scene.add.graphics({ x: sunX, y: sunY });
+    rays.fillStyle(0xffffff, 0.22);
+    for (let index = 0; index < 14; index += 1) {
+      const a = (Math.PI * 2 * index) / 14;
+      const spread = 0.11;
+      rays.fillTriangle(0, 0,
+        Math.cos(a - spread) * 1100, Math.sin(a - spread) * 1100,
+        Math.cos(a + spread) * 1100, Math.sin(a + spread) * 1100);
+    }
+    const glow = scene.add.graphics();
+    glow.fillStyle(0xfff3c8, 0.55).fillCircle(sunX, sunY, 250);
+    glow.fillStyle(0xffe08a, 0.8).fillCircle(sunX, sunY, 190);
+    layer.add([rays, glow]);
+    scene.tweens.add({ targets: rays, rotation: Math.PI * 2, duration: 90_000, repeat: -1 });
+  }
+
+  const cloud = (x: number, y: number, scale: number, drift: number) => {
+    const g = scene.add.graphics({ x, y });
+    g.fillStyle(0xffffff, 0.75);
+    g.fillEllipse(0, 0, 170 * scale, 70 * scale);
+    g.fillEllipse(-60 * scale, 10 * scale, 110 * scale, 54 * scale);
+    g.fillEllipse(62 * scale, 12 * scale, 120 * scale, 50 * scale);
+    layer.add(g);
+    scene.tweens.add({ targets: g, x: x + drift, duration: 14_000, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+  };
+  cloud(170, 170, 1, 60);
+  cloud(900, 120, 0.8, -50);
+  cloud(860, 700, 0.6, -40);
+
+  if (options.hills !== false) {
+    const hills = scene.add.graphics();
+    hills.fillStyle(PALETTE.hillFar, 1);
+    hills.fillEllipse(220, height - 40, 1100, 360);
+    hills.fillEllipse(980, height - 10, 900, 300);
+    hills.fillStyle(PALETTE.hillNear, 1);
+    hills.fillEllipse(640, height + 60, 1400, 300);
+    hills.fillStyle(PALETTE.grass, 1);
+    hills.fillEllipse(width / 2, height + 120, 1500, 230);
+    layer.add(hills);
+  }
+  return layer;
+}
+
+/* ----------------------------------------------------------------- modal */
+
+/** Dim layer that swallows clicks, for in-canvas dialogs. */
+export function addScrim(scene: Scene, alpha = 0.55) {
+  return scene.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x2a160b, alpha)
+    .setInteractive();
 }
 
 /** Keep HTML dialogs at normal CSS size instead of shrinking them with the game canvas. */
@@ -43,154 +581,3 @@ export function attachViewportOverlay(scene: Scene, element: HTMLElement) {
   return remove;
 }
 
-export function addUiPanel(
-  scene: Scene,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  options: { fill?: number; stroke?: number; radius?: number; strokeWidth?: number } = {},
-) {
-  const panel = scene.rexUI.add.roundRectangle({
-    x,
-    y,
-    width,
-    height,
-    radius: options.radius ?? 18,
-    color: options.fill ?? UI_COLORS.paper,
-    alpha: 1,
-    strokeColor: options.stroke ?? UI_COLORS.line,
-    strokeAlpha: 1,
-    strokeWidth: options.strokeWidth ?? 2,
-  });
-  return panel;
-}
-
-export function addUiButton(
-  scene: Scene,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  label: string,
-  action: () => void,
-  options: {
-    tone?: UiButtonTone;
-    fontSize?: number;
-    radius?: number;
-    align?: "left" | "center" | "right";
-    paddingX?: number;
-  } = {},
-) {
-  const tone = options.tone ?? "secondary";
-  const textScale = uiTextScale(scene);
-  const colors = tone === "primary"
-    ? { fill: UI_COLORS.green, text: UI_COLORS.paper, stroke: UI_COLORS.greenDark, hover: 0x3c7059 }
-    : tone === "danger"
-      ? { fill: UI_COLORS.red, text: 0xffffff, stroke: 0xa84b3a, hover: 0xd4755e }
-      : tone === "quiet"
-        ? { fill: UI_COLORS.cream, text: UI_COLORS.greenDark, stroke: UI_COLORS.line, hover: 0xeeeadd }
-        : { fill: UI_COLORS.paper, text: UI_COLORS.ink, stroke: UI_COLORS.line, hover: 0xf0efe8 };
-  const background = scene.rexUI.add.roundRectangle({
-    x: 0,
-    y: 0,
-    width,
-    height,
-    radius: options.radius ?? 16,
-    color: colors.fill,
-    strokeColor: colors.stroke,
-    strokeWidth: tone === "primary" || tone === "danger" ? 2 : 1,
-  });
-  const text = scene.add.text(0, 0, label, {
-    fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
-    fontSize: Math.round((options.fontSize ?? 20) * textScale),
-    fontStyle: "bold",
-    color: `#${colors.text.toString(16).padStart(6, "0")}`,
-    align: options.align ?? "center",
-    lineSpacing: 4,
-    wordWrap: { width: width - (options.paddingX ?? 32) * 2 },
-  }).setOrigin(0.5);
-  const button = scene.rexUI.add.label({
-    x,
-    y,
-    width,
-    height,
-    orientation: 0,
-    background,
-    text,
-    align: "center",
-    space: {
-      left: options.paddingX ?? 16,
-      right: options.paddingX ?? 16,
-      top: 10,
-      bottom: 10,
-    },
-  }).layout();
-  button.setInteractive({ useHandCursor: true });
-  button.on("pointerover", () => background.setFillStyle(colors.hover, 1));
-  button.on("pointerout", () => background.setFillStyle(colors.fill, 1));
-  button.on("pointerdown", action);
-  return button;
-}
-
-export function addUiActionButton(
-  scene: Scene,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  title: string,
-  subtitle: string,
-  action: () => void,
-  options: { tone?: UiButtonTone; radius?: number } = {},
-) {
-  const tone = options.tone ?? "secondary";
-  const textScale = uiTextScale(scene);
-  const colors = tone === "primary"
-    ? { fill: UI_COLORS.green, stroke: UI_COLORS.greenDark, title: UI_COLORS.paper, subtitle: 0xe5eee6, hover: 0x3c7059 }
-    : tone === "danger"
-      ? { fill: UI_COLORS.red, stroke: 0xa84b3a, title: 0xffffff, subtitle: 0xffe9e2, hover: 0xd4755e }
-      : { fill: UI_COLORS.paper, stroke: UI_COLORS.line, title: UI_COLORS.ink, subtitle: UI_COLORS.muted, hover: 0xf0efe8 };
-  const background = scene.rexUI.add.roundRectangle({
-    x: 0,
-    y: 0,
-    width,
-    height,
-    radius: options.radius ?? 18,
-    color: colors.fill,
-    strokeColor: colors.stroke,
-    strokeWidth: tone === "primary" || tone === "danger" ? 2 : 1,
-  });
-  const titleText = scene.add.text(0, 0, title, {
-    fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
-    fontSize: Math.round(22 * textScale),
-    fontStyle: "bold",
-    color: `#${colors.title.toString(16).padStart(6, "0")}`,
-    align: "center",
-    wordWrap: { width: width - 48 },
-  }).setOrigin(0.5);
-  const subtitleText = scene.add.text(0, 0, subtitle, {
-    fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
-    fontSize: Math.round(14 * textScale),
-    color: `#${colors.subtitle.toString(16).padStart(6, "0")}`,
-    align: "center",
-    wordWrap: { width: width - 48 },
-  }).setOrigin(0.5);
-  const button = scene.rexUI.add.sizer({
-    x,
-    y,
-    width,
-    height,
-    orientation: "vertical",
-    space: { top: 10, bottom: 10, left: 18, right: 18, item: 3 },
-  });
-  button.addBackground(background);
-  button.add(titleText, { proportion: 0, align: "center" });
-  button.add(subtitleText, { proportion: 0, align: "center" });
-  button.layout();
-  button.setInteractive({ useHandCursor: true });
-  button.on("pointerover", () => background.setFillStyle(colors.hover, 1));
-  button.on("pointerout", () => background.setFillStyle(colors.fill, 1));
-  button.on("pointerdown", action);
-  return button;
-}
