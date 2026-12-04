@@ -21,16 +21,22 @@ export class Auth extends Scene {
   }
 
   async create() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xeaf2ee).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0xf7fbf8).setOrigin(0);
-    const decor = this.add.graphics();
-    decor.lineStyle(2, 0xb6d9d4, 1).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
-    const mark = this.add.graphics();
-    mark.lineStyle(5, 0x345640, 0.92).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
-    mark.lineStyle(3, 0x879588, 0.8).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
-    mark.fillStyle(0x345640, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
-    addGameText(this, GAME_WINDOW_WIDTH / 2, 440, "사자 구슬 게임", {
-      color: "#25352d", fontSize: 42, fontStyle: "bold",
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf2ca36).setOrigin(0);
+    const court = this.add.graphics();
+    court.fillStyle(0x231f1a, 0.12).fillRoundedRect(204, 372, 672, 236, 22);
+    court.fillStyle(0xfffae9, 1).fillRoundedRect(196, 360, 672, 236, 22);
+    court.lineStyle(5, 0x211e19, 1).strokeRoundedRect(196, 360, 672, 236, 22);
+    court.lineStyle(3, 0x211e19, 0.82).lineBetween(GAME_WINDOW_WIDTH / 2, 374, GAME_WINDOW_WIDTH / 2, 582);
+    court.lineStyle(2, 0x211e19, 0.34).strokeCircle(GAME_WINDOW_WIDTH / 2, 478, 70);
+    court.fillStyle(0x211e19, 1).fillCircle(282, 478, 19).fillCircle(798, 478, 19);
+    court.lineStyle(3, 0xfffae9, 1).strokeCircle(282, 478, 24).strokeCircle(798, 478, 24);
+    court.fillStyle(0xd54e36, 1).fillCircle(GAME_WINDOW_WIDTH / 2, 478, 31);
+    court.lineStyle(4, 0x211e19, 1).strokeCircle(GAME_WINDOW_WIDTH / 2, 478, 31);
+    addGameText(this, GAME_WINDOW_WIDTH / 2, 206, "사자구슬게임", {
+      color: "#211e19", fontSize: 52, fontStyle: "bold",
+    }).setOrigin(0.5);
+    addGameText(this, GAME_WINDOW_WIDTH / 2, 270, "한 번의 샷으로 승부하세요", {
+      color: "#39342b", fontSize: 18,
     }).setOrigin(0.5);
     if (!this.forceLogin) {
       try {
@@ -55,29 +61,31 @@ export class Auth extends Scene {
   private showLoginPanel() {
     const panel = document.createElement("div");
     panel.style.cssText = [
-      "box-sizing:border-box", "width:min(520px,90vw)", "padding:34px 38px 30px",
-      "border:2px solid #bfd9ce", "border-radius:22px", "background:#f7fcf9",
-      "box-shadow:0 6px 0 #d5e5dc,0 18px 42px rgba(30,73,61,.14)", "color:#23483d",
-      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "text-align:center", "line-height:1.55",
+      "box-sizing:border-box", "width:min(500px,90vw)", "padding:28px 32px 24px",
+      "border:3px solid #211e19", "border-radius:20px", "background:#fffaf0",
+      "box-shadow:7px 7px 0 #211e19", "color:#211e19",
+      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "text-align:center", "line-height:1.45",
     ].join(";");
     panel.innerHTML = `
-      <div style="font-size:24px;font-weight:600;margin-bottom:8px">로그인</div>
-      <div style="font-size:14px;color:#648077;margin-bottom:22px">기록을 계정에 저장</div>
-      <form id="email-form" style="margin:0">
-        <input id="email" type="email" autocomplete="email" placeholder="이메일 주소" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:2px solid #d2e2dc;border-radius:11px;background:#eff7f3;font-size:16px;color:#23483d;outline-color:#1cba7a">
-        <input id="password" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)" minlength="6" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:2px solid #d2e2dc;border-radius:11px;background:#eff7f3;font-size:16px;color:#23483d;outline-color:#1cba7a">
-        <button id="email-login" type="submit" style="width:100%;height:52px;border:2px solid #08a969;border-radius:12px;background:linear-gradient(180deg,#34d796,#16bb79);box-shadow:0 4px 0 #087d56;color:#ffffff;font-weight:700;font-size:16px;cursor:pointer">이메일 로그인</button>
-        <button id="email-signup" type="button" style="width:100%;height:48px;margin-top:10px;border:2px solid #d0dce2;border-radius:12px;background:linear-gradient(180deg,#ffffff,#e7eef0);box-shadow:0 3px 0 #c3d1d6;color:#31576b;font-weight:700;font-size:15px;cursor:pointer">회원가입</button>
+      <div style="font-size:26px;font-weight:700;margin-bottom:5px">계정으로 이어하기</div>
+      <div style="font-size:14px;color:#665d4a;margin-bottom:18px">계정에 저장하거나 게스트로 시작하세요</div>
+      <form id="email-form" style="margin:0;text-align:left">
+        <label for="email" style="display:block;font-size:13px;font-weight:700;margin:0 0 5px">이메일</label>
+        <input id="email" type="email" autocomplete="email" placeholder="이메일 주소" aria-label="이메일 주소" required
+          style="box-sizing:border-box;width:100%;height:48px;padding:0 13px;margin:0 0 12px;border:2px solid #211e19;border-radius:10px;background:#ffffff;font-size:16px;color:#211e19;outline-color:#d54e36">
+        <label for="password" style="display:block;font-size:13px;font-weight:700;margin:0 0 5px">비밀번호</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="6자 이상" aria-label="비밀번호" minlength="6" required
+          style="box-sizing:border-box;width:100%;height:48px;padding:0 13px;margin:0 0 12px;border:2px solid #211e19;border-radius:10px;background:#ffffff;font-size:16px;color:#211e19;outline-color:#d54e36">
+        <button id="email-login" type="submit" style="width:100%;height:50px;border:2px solid #211e19;border-radius:10px;background:#211e19;color:#fffaf0;font-weight:700;font-size:16px;cursor:pointer">이메일 로그인</button>
+        <button id="email-signup" type="button" style="display:block;margin:8px auto 0;padding:4px 10px;border:0;background:transparent;color:#211e19;font-weight:700;font-size:14px;text-decoration:underline;cursor:pointer">이메일 회원가입</button>
       </form>
-      <div style="display:flex;align-items:center;gap:12px;margin:20px 0;color:#7f9890;font-size:12px"><span style="height:2px;background:#d7e6df;flex:1"></span>또는<span style="height:2px;background:#d7e6df;flex:1"></span></div>
-      <button id="google-login" type="button" style="width:100%;height:50px;border:2px solid #d0dce2;border-radius:12px;background:linear-gradient(180deg,#ffffff,#edf3f4);box-shadow:0 3px 0 #c3d1d6;color:#31576b;font-weight:700;font-size:15px;cursor:pointer">Google 로그인</button>
-      <button id="guest-play" type="button" style="width:100%;height:48px;margin-top:18px;border:2px solid #d2e2dc;border-radius:12px;background:linear-gradient(180deg,#f3faf6,#e4f0ea);box-shadow:0 3px 0 #c8dcd1;color:#315b54;font-weight:700;font-size:15px;cursor:pointer">게스트 플레이</button>
-      <div id="auth-message" role="status" style="min-height:22px;margin-top:13px;color:#a45f4e;font-size:13px;line-height:1.5"></div>
-      <div style="margin-top:7px;color:#73786f;font-size:11px">게스트 기록은 계정에 저장되지 않아요</div>
+      <div style="display:flex;align-items:center;gap:12px;margin:10px 0;color:#665d4a;font-size:12px"><span style="height:1px;background:#cfc6b3;flex:1"></span>또는<span style="height:1px;background:#cfc6b3;flex:1"></span></div>
+      <button id="google-login" type="button" style="width:100%;height:48px;border:2px solid #211e19;border-radius:10px;background:#fffaf0;color:#211e19;font-weight:700;font-size:15px;cursor:pointer">Google로 계속</button>
+      <button id="guest-play" type="button" style="width:100%;height:48px;margin-top:10px;border:2px solid #211e19;border-radius:10px;background:#f2ca36;color:#211e19;font-weight:700;font-size:15px;cursor:pointer">게스트로 플레이</button>
+      <div id="auth-message" role="status" style="min-height:20px;margin-top:8px;color:#8d3426;font-size:13px;line-height:1.45"></div>
+      <div style="margin-top:2px;color:#665d4a;font-size:12px">게스트 기록은 계정에 저장되지 않습니다</div>
     `;
-    this.add.dom(GAME_WINDOW_WIDTH / 2, 1005, panel).setOrigin(0.5).setDepth(10);
+    this.add.dom(GAME_WINDOW_WIDTH / 2, 1040, panel).setOrigin(0.5).setDepth(10);
 
     const byId = <T extends HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
     const email = byId<HTMLInputElement>("email");

@@ -91,12 +91,12 @@ export class Lobby extends Scene {
     this.playerBoxBackgroundImage = loadPlayerBoxBackgroundImage();
     startBackgroundMusic();
     this.drawLobbyBackdrop();
-    this.drawMascot(GAME_WINDOW_WIDTH / 2, 285);
-    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 464, "사자 구슬 게임", {
-      color: "#25352d", fontSize: 44, fontStyle: "bold",
-    }).setOrigin(0.5), 760, 72);
-    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 518, "당기고 놓아 구슬을 다음 홀로 보내세요", {
-      color: "#73786f", fontSize: 16,
+    this.drawMascot(GAME_WINDOW_WIDTH / 2, 448);
+    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 178, "사자구슬게임", {
+      color: "#211e19", fontSize: 52, fontStyle: "bold",
+    }).setOrigin(0.5), 800, 72);
+    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 238, "당기고 놓아 구슬을 다음 홀로 보내세요", {
+      color: "#39342b", fontSize: 17,
     }).setOrigin(0.5), 820, 36);
     this.drawAccountControl();
     this.showMenu();
@@ -128,15 +128,20 @@ export class Lobby extends Scene {
   }
 
   private drawLobbyBackdrop() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xeaf2ee).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0xf7fbf8).setOrigin(0);
-    const decor = this.add.graphics();
-    decor.lineStyle(2, 0xb6d9d4, 0.9).lineBetween(72, 620, GAME_WINDOW_WIDTH - 72, 620);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf2ca36).setOrigin(0);
+    const court = this.add.graphics();
+    court.fillStyle(0x231f1a, 0.12).fillRoundedRect(208, 346, 664, 220, 24);
+    court.fillStyle(0xfffae9, 1).fillRoundedRect(200, 334, 664, 220, 24);
+    court.lineStyle(5, 0x211e19, 1).strokeRoundedRect(200, 334, 664, 220, 24);
+    court.lineStyle(3, 0x211e19, 0.78).lineBetween(GAME_WINDOW_WIDTH / 2, 347, GAME_WINDOW_WIDTH / 2, 541);
+    court.lineStyle(2, 0x211e19, 0.3).strokeCircle(GAME_WINDOW_WIDTH / 2, 444, 58);
+    court.fillStyle(0x211e19, 1).fillCircle(286, 444, 17).fillCircle(778, 444, 17);
+    court.lineStyle(3, 0xfffae9, 1).strokeCircle(286, 444, 22).strokeCircle(778, 444, 22);
   }
 
   private drawMascot(x: number, y: number) {
     const marbleTexture = this.getMarblePreviewTexture(this.marbleAppearance);
-    this.heroMarble = this.add.image(x, y, marbleTexture).setDisplaySize(140, 140);
+    this.heroMarble = this.add.image(x, y, marbleTexture).setDisplaySize(124, 124);
   }
 
   private clearView() {
@@ -155,48 +160,64 @@ export class Lobby extends Scene {
   private showMenu() {
     this.clearView();
     if (this.heroMarble?.active) this.heroMarble.setTexture(this.getMarblePreviewTexture(this.marbleAppearance));
-    const guideArt = this.keep(this.add.nineslice(GAME_WINDOW_WIDTH / 2, 620, "ui-button-neutral", undefined, 360, 92, 20, 20, 16, 16)
-      .setTint(0xf5fbf8));
-    const guideButton = this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, 620, 360, 92, 0xffffff, 0.001)
+    const guideArt = this.keep(this.add.graphics());
+    const drawGuideArt = (active: boolean) => {
+      guideArt.clear();
+      guideArt.fillStyle(0x211e19, 0.12).fillRoundedRect(374, 616, 340, 60, 12);
+      guideArt.fillStyle(active ? 0xfff2c6 : 0xfffae9, 1).fillRoundedRect(374, 610, 340, 60, 12);
+      guideArt.lineStyle(2, 0x211e19, 1).strokeRoundedRect(374, 610, 340, 60, 12);
+    };
+    drawGuideArt(false);
+    const guideButton = this.keep(this.add.rectangle(GAME_WINDOW_WIDTH / 2, 640, 340, 60, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true }));
-    const guideLabel = this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 605, "게임 방법", {
-      color: "#315b54", fontSize: 17, fontStyle: "bold",
-    }).setOrigin(0.5));
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 638, "조작법 · 점수 · 아이템 규칙", {
-      color: "#73786f", fontSize: 12,
+    const guideLabel = this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 640, "게임 방법", {
+      color: "#211e19", fontSize: 17, fontStyle: "bold",
     }).setOrigin(0.5));
     guideButton.on("pointerdown", () => { playSoundEffect("ui"); openGameGuide(this); });
-    guideButton.on("pointerover", () => { guideArt.setTint(0xd4eee1); guideLabel.setColor("#16453b"); });
-    guideButton.on("pointerout", () => { guideArt.setTint(0xf5fbf8); guideLabel.setColor("#315b54"); });
-    const mainCard = (x: number, title: string, primary: boolean, action: () => void) => {
-      const y = 850;
-      const width = 430;
-      const height = 190;
-      const art = this.keep(this.add.nineslice(
-        x, y, primary ? "ui-button-green" : "ui-button-blue", undefined,
-        width, height, 22, 22, 22, 22,
-      ));
-      const plate = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
+    guideButton.on("pointerover", () => { drawGuideArt(true); guideLabel.setColor("#8d3426"); });
+    guideButton.on("pointerout", () => { drawGuideArt(false); guideLabel.setColor("#211e19"); });
+    const mainAction = (x: number, title: string, subtitle: string, primary: boolean, action: () => void) => {
+      const y = 830;
+      const radius = primary ? 112 : 96;
+      const art = this.keep(this.add.graphics());
+      const draw = (active: boolean) => {
+        art.clear();
+        art.fillStyle(0x211e19, 0.16).fillCircle(x, y + 7, radius);
+        art.fillStyle(primary ? 0x211e19 : (active ? 0xfff2c6 : 0xfffae9), 1).fillCircle(x, y, radius);
+        art.lineStyle(primary ? 3 : 4, 0x211e19, 1).strokeCircle(x, y, radius);
+        if (primary) {
+          art.lineStyle(3, 0xfffae9, 0.72).strokeCircle(x, y, radius - 10);
+        }
+      };
+      draw(false);
+      const button = this.keep(this.add.circle(x, y, radius, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
-      this.keep(fitGameText(addGameText(this, x, y - 10, title === "플레이" ? "혼자 플레이" : title, {
-        color: "#ffffff", fontSize: 27, fontStyle: "bold", stroke: primary ? "#087a52" : "#075781", strokeThickness: 2,
-      }).setOrigin(0.5), width - 48, 42));
-      this.keep(fitGameText(addGameText(this, x, y + 30, primary ? "컴퓨터와 대전" : "방을 만들거나 참여하기", {
-        color: "#ffffff", fontSize: 15, stroke: primary ? "#087a52" : "#075781", strokeThickness: 1,
-      }).setOrigin(0.5), width - 48, 32));
-      plate.on("pointerover", () => art.setScale(1.025));
-      plate.on("pointerout", () => art.setScale(1));
-      plate.on("pointerdown", () => { playSoundEffect("ui"); action(); });
+      const textColor = primary ? "#fffaf0" : "#211e19";
+      this.keep(fitGameText(addGameText(this, x, y - 9, title, {
+        color: textColor, fontSize: primary ? 25 : 22, fontStyle: "bold",
+      }).setOrigin(0.5), radius * 1.5, 34));
+      this.keep(fitGameText(addGameText(this, x, y + 25, subtitle, {
+        color: primary ? "#e9dfc7" : "#665d4a", fontSize: 12,
+      }).setOrigin(0.5), radius * 1.55, 28));
+      button.on("pointerover", () => draw(true));
+      button.on("pointerout", () => draw(false));
+      button.on("pointerdown", () => { playSoundEffect("ui"); action(); });
     };
-    mainCard(305, "플레이", true, () => this.showStart());
-    mainCard(775, "온라인", false, () => this.showOnline());
+    mainAction(350, "플레이", "함께 · 컴퓨터 대전", true, () => this.showStart());
+    mainAction(730, "온라인", "방을 만들거나 참여", false, () => this.showOnline());
 
     const quickAction = (x: number, label: string, value: string, action: () => void) => {
       const y = 1080;
       const width = 430;
       const height = 88;
-      const art = this.keep(this.add.nineslice(x, y, "ui-button-neutral", undefined, width, height, 20, 20, 12, 12)
-        .setTint(0xffffff));
+      const art = this.keep(this.add.graphics());
+      const draw = (active: boolean) => {
+        art.clear();
+        art.fillStyle(0x211e19, 0.12).fillRoundedRect(x - width / 2, y - height / 2 + 6, width, height, 12);
+        art.fillStyle(active ? 0xfff2c6 : 0xfffae9, 1).fillRoundedRect(x - width / 2, y - height / 2, width, height, 12);
+        art.lineStyle(2, 0x211e19, 1).strokeRoundedRect(x - width / 2, y - height / 2, width, height, 12);
+      };
+      draw(false);
       const button = this.keep(this.add.rectangle(x, y, width, height, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       this.keep(fitGameText(addGameText(this, x - 190, y - 12, label, {
@@ -209,8 +230,8 @@ export class Lobby extends Scene {
         color: "#596c5d", fontSize: 19,
       }).setOrigin(1, 0.5));
       button.on("pointerdown", () => { playSoundEffect("ui"); action(); });
-      button.on("pointerover", () => art.setAlpha(0.72));
-      button.on("pointerout", () => art.setAlpha(1));
+      button.on("pointerover", () => draw(true));
+      button.on("pointerout", () => draw(false));
     };
     quickAction(305, "맵", `${GAME_MAPS[this.selectedMap].name} · 방해물 ${this.obstaclesEnabled ? "있음" : "없음"}`, () => this.showMap());
     quickAction(775, "사운드", "배경음과 효과음 설정", () => this.showSound());
@@ -222,16 +243,22 @@ export class Lobby extends Scene {
     ];
     utilities.forEach(({ x, label, action }) => {
       const y = 1260;
-      const art = this.keep(this.add.nineslice(x, y, "ui-button-round", undefined, 200, 60, 18, 18, 18, 18)
-        .setTint(0xf5fbf8));
+      const art = this.keep(this.add.graphics());
+      const draw = (active: boolean) => {
+        art.clear();
+        art.fillStyle(0x211e19, 0.12).fillRoundedRect(x - 100, y - 26, 200, 56, 12);
+        art.fillStyle(active ? 0xfff2c6 : 0xfffae9, 1).fillRoundedRect(x - 100, y - 32, 200, 56, 12);
+        art.lineStyle(2, 0x211e19, 1).strokeRoundedRect(x - 100, y - 32, 200, 56, 12);
+      };
+      draw(false);
       const button = this.keep(this.add.rectangle(x, y, 200, 60, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true }));
       const text = this.keep(addGameText(this, x, y, label, {
-        color: "#315b54", fontSize: 15, fontStyle: "bold",
+        color: "#211e19", fontSize: 15, fontStyle: "bold",
       }).setOrigin(0.5));
       button.on("pointerdown", () => { playSoundEffect("ui"); action(); });
-      button.on("pointerover", () => { art.setTint(0xd4eee1); text.setColor("#16453b"); });
-      button.on("pointerout", () => { art.setTint(0xf5fbf8); text.setColor("#315b54"); });
+      button.on("pointerover", () => { draw(true); text.setColor("#8d3426"); });
+      button.on("pointerout", () => { draw(false); text.setColor("#211e19"); });
     });
   }
 
