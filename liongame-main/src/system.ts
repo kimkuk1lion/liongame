@@ -494,6 +494,21 @@ export class System {
     }
   }
 
+  /** Admin shortcut: turn a player into the lion, parked on the topmost hole. */
+  debugMakeLion(playerIndex: number) {
+    const marble = this.marbles[playerIndex];
+    if (this.state !== "wait_move" || !marble?.alive) return false;
+    const topHole = this.currentMap.holes.reduce((top, hole) => (hole.y < top.y ? hole : top));
+    marble.x = topHole.x;
+    marble.y = topHole.y;
+    marble.inHole = true;
+    marble.hole = this.currentMap.holes.length;
+    marble.lion = true;
+    this.saveProgress();
+    this.render();
+    return true;
+  }
+
   private nextHole(marble: Marble, awardHolePoints = false) {
     const targetHole = this.currentMap.holes[marble.hole];
     if (awardHolePoints) {

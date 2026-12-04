@@ -76,6 +76,9 @@ export class Game extends Scene {
   private devEndWKey?: Phaser.Input.Keyboard.Key;
   private devEndHoldStartedAt: number | null = null;
   private requestEndGame: (() => void) | null = null;
+  private devLionEKey?: Phaser.Input.Keyboard.Key;
+  private devLionHoldStartedAt: number | null = null;
+  private requestDevLion: (() => void) | null = null;
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
   private onlinePlayerProfiles: PlayerProfile[] = [];
@@ -121,9 +124,12 @@ export class Game extends Scene {
     this.manuallyEnded = false;
     this.devEndHoldStartedAt = null;
     this.requestEndGame = null;
+    this.devLionHoldStartedAt = null;
+    this.requestDevLion = null;
   }
 
   update(time: number) {
+    this.updateDevLionShortcut(time);
     if (!this.devEndQKey || !this.devEndWKey || !this.requestEndGame || this.manuallyEnded) {
       return;
     }
@@ -137,6 +143,21 @@ export class Game extends Scene {
       }
     } else {
       this.devEndHoldStartedAt = null;
+    }
+  }
+
+  /** Admin shortcut: hold W+E for 3 seconds to make player 1 the lion on the top hole. */
+  private updateDevLionShortcut(time: number) {
+    if (!this.devLionEKey || !this.devEndWKey || !this.requestDevLion) return;
+    if (this.devEndWKey.isDown && this.devLionEKey.isDown) {
+      if (this.devLionHoldStartedAt === null) {
+        this.devLionHoldStartedAt = time;
+      } else if (time - this.devLionHoldStartedAt >= 3000) {
+        this.devLionHoldStartedAt = Number.POSITIVE_INFINITY; // fire once per hold
+        this.requestDevLion();
+      }
+    } else {
+      this.devLionHoldStartedAt = null;
     }
   }
 
@@ -175,6 +196,7 @@ export class Game extends Scene {
   create() {
     this.devEndQKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     this.devEndWKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.W);
+    this.devLionEKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     const soundSettings = loadSoundSettings();
     startBackgroundMusic();
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
@@ -625,6 +647,12 @@ export class Game extends Scene {
     this.requestEndGame = () => {
       if (this.onlineRoom && !this.onlineRoom.isHost) return;
       system.endGame();
+      if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
+    };
+    this.requestDevLion = () => {
+      if (this.onlineRoom && !this.onlineRoom.isHost) return;
+      if (!system.debugMakeLion(0)) return;
+      playSoundEffect("capture");
       if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
     };
     const restartOnlineGame = (initialMapIndex: number, initialScores?: number[], obstacleSeed?: number) => {
