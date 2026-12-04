@@ -7,8 +7,12 @@ const SPAWN_Y = 1200 * GAME_SCALE;
 export function createObstacleLayout(map: GameMap, seed: number): MapObstacle[] {
   const random = seededRandom(seed);
   const layout: MapObstacle[] = [];
-  const kinds: Array<MapObstacle["kind"]> = ["fixed", "corner", "fixed", "rotating", "corner", "fixed", "rotating"];
-  const variants: Array<NonNullable<MapObstacle["variant"]>> = ["narrow", "square", "small", "large", "square", "narrow", "large"];
+  const kinds: Array<MapObstacle["kind"]> = [
+    "fixed", "corner", "fixed", "rotating", "corner", "fixed", "rotating", "fixed", "rotating", "corner",
+  ];
+  const variants: Array<NonNullable<MapObstacle["variant"]>> = [
+    "narrow", "square", "small", "large", "square", "narrow", "large", "small", "narrow", "square",
+  ];
   const zones = shuffle(Array.from({ length: 16 }, (_, index) => ({ column: index % 4, row: Math.floor(index / 4) })), random);
 
   for (let index = 0; index < kinds.length; index += 1) {

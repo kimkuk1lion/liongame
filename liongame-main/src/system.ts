@@ -62,6 +62,7 @@ export type SystemOptions = {
   persistProgress?: boolean;
   onSoundEffect?: (effect: SoundEffect) => void;
   obstacleSeed?: number;
+  onObstacleRotation?: (obstacles: readonly GameMap["obstacles"][number][]) => void;
 };
 
 type RenderFunction = (args: RenderArgs) => void;
@@ -84,6 +85,7 @@ export class System {
   private hasStarted = false;
   private state: State = "wait_move";
   private onSoundEffect?: (effect: SoundEffect) => void;
+  private onObstacleRotation?: SystemOptions["onObstacleRotation"];
   private obstaclesEnabled: boolean;
   private persistProgress: boolean;
   private physicsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,6 +103,7 @@ export class System {
     options: SystemOptions = {},
   ) {
     this.onSoundEffect = options.onSoundEffect;
+    this.onObstacleRotation = options.onObstacleRotation;
     this.obstaclesEnabled = options.obstaclesEnabled ?? true;
     this.persistProgress = options.persistProgress ?? true;
     this.obstacleSeed = options.obstacleSeed ?? randomSeed();
@@ -219,9 +222,6 @@ export class System {
       if (this.stopped) {
         return;
       }
-      this.mapObstacles.forEach((obstacle) => {
-        if (obstacle.kind === "rotating") obstacle.rotation = (obstacle.rotation ?? 0) + (obstacle.rotationSpeed ?? 0);
-      });
       const obstacles = this.obstaclesEnabled ? [...this.currentMap.obstacles, ...this.installedObstacles] : [];
       const isMoving = marble.step(obstacles, () => this.onSoundEffect?.("bounce"), usedItem === "phase-shot");
       this.collectItems(marble);
@@ -247,6 +247,29 @@ export class System {
 
   getCurrentItems() {
     return [...(this.playerItems[this.turn] ?? [])];
+  }
+
+  advanceRotatingObstacles(deltaMs: number) {
+    if (this.stopped || deltaMs <= 0) return false;
+    const frameScale = Math.min(deltaMs, 50) / PHYSICS_STEP_MS;
+    let changed = false;
+    this.mapObstacles.forEach((obstacle) => {
+      if (obstacle.kind !== "rotating") return;
+      obstacle.rotation = (obstacle.rotation ?? 0) + (obstacle.rotationSpeed ?? 0) * frameScale;
+      changed = true;
+    });
+    if (changed) this.onObstacleRotation?.(this.mapObstacles);
+    return changed;
+  }
+
+  setObstacleRotations(rotations: Array<{ id: string; rotation: number }> = []) {
+    if (!rotations.length) return;
+    const rotationById = new Map(rotations.map(({ id, rotation }) => [id, rotation]));
+    this.mapObstacles.forEach((obstacle) => {
+      const rotation = rotationById.get(obstacle.id);
+      if (obstacle.kind === "rotating" && Number.isFinite(rotation)) obstacle.rotation = rotation;
+    });
+    this.onObstacleRotation?.(this.mapObstacles);
   }
 
   hasCurrentStabilityLens() {

@@ -562,8 +562,19 @@ export class Game extends Scene {
         persistProgress: !this.onlineRoom && this.computerPlayerIds.length === 0,
         onSoundEffect: playSoundEffect,
         obstacleSeed: this.obstacleSeed,
+        onObstacleRotation: (obstacles) => {
+          obstacles.forEach((obstacle, index) => {
+            obstacleImages[index]?.setRotation(obstacle.rotation ?? 0);
+            obstacleShadowImages[index]?.setRotation(obstacle.rotation ?? 0);
+          });
+        },
       },
     );
+    const advanceObstacleRotation = (_time: number, delta: number) => {
+      system.advanceRotatingObstacles(delta);
+    };
+    this.events.on("update", advanceObstacleRotation);
+    this.events.once("shutdown", () => this.events.off("update", advanceObstacleRotation));
     if (this.onlineRoom) {
       const room = this.onlineRoom;
       let onlineDepartureHandled = false;
@@ -587,6 +598,7 @@ export class Game extends Scene {
       room.onShot((shot: OnlineShot) => {
         if (this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== shot.playerId) return;
         if (shot.playerId === room.playerId) return;
+        system.setObstacleRotations(shot.obstacleRotations);
         phaseThroughMarbleIndex = shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
         system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, shot.usedItem);
       });
@@ -1082,6 +1094,9 @@ export class Game extends Scene {
           spreadRadians: spread,
           randomUnit,
           usedItem: usedItem ?? undefined,
+          obstacleRotations: system.getOnlineSnapshot().mapObstacles
+            ?.filter((obstacle) => obstacle.kind === "rotating")
+            .map(({ id, rotation }) => ({ id, rotation: rotation ?? 0 })),
         };
         this.onlineLocalShotPending = true;
         void this.onlineRoom.sendShot(shot).then((sent) => {

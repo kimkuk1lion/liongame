@@ -29,6 +29,7 @@ export type OnlineShot = {
   spreadRadians: number;
   randomUnit: number;
   usedItem?: GameItemType;
+  obstacleRotations?: Array<{ id: string; rotation: number }>;
 };
 
 export type OnlineRestartInfo = {
