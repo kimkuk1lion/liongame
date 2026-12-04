@@ -63,6 +63,8 @@ export type SystemOptions = {
   onSoundEffect?: (effect: SoundEffect) => void;
   obstacleSeed?: number;
   onObstacleRotation?: (obstacles: readonly GameMap["obstacles"][number][]) => void;
+  /** Called when the lion swallows a marble, with the victim's board position. */
+  onCapture?: (capture: { x: number; y: number; victimId: number; lionId: number }) => void;
 };
 
 type RenderFunction = (args: RenderArgs) => void;
@@ -86,6 +88,7 @@ export class System {
   private state: State = "wait_move";
   private onSoundEffect?: (effect: SoundEffect) => void;
   private onObstacleRotation?: SystemOptions["onObstacleRotation"];
+  private onCapture?: SystemOptions["onCapture"];
   private obstaclesEnabled: boolean;
   private persistProgress: boolean;
   private physicsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -104,6 +107,7 @@ export class System {
   ) {
     this.onSoundEffect = options.onSoundEffect;
     this.onObstacleRotation = options.onObstacleRotation;
+    this.onCapture = options.onCapture;
     this.obstaclesEnabled = options.obstaclesEnabled ?? true;
     this.persistProgress = options.persistProgress ?? true;
     this.obstacleSeed = options.obstacleSeed ?? randomSeed();
@@ -394,8 +398,10 @@ export class System {
         collision(otherMarble.x, otherMarble.y, marble.x, marble.y, MARBLE_RADIUS, MARBLE_RADIUS)
       ) {
         if (marble.lion) {
+          // The lion keeps rolling through its prey; the turn only ends early if the game is decided.
           this.captureMarble(marble, otherMarble);
-          return true;
+          if (this.aliveMarbleCount <= 1) return true;
+          continue;
         }
 
         if (otherMarble.lion) {
@@ -416,6 +422,7 @@ export class System {
     victim.alive = false;
     lion.score += SCORE_RULES.lionCapture;
     this.onSoundEffect?.("capture");
+    this.onCapture?.({ x: victim.x, y: victim.y, victimId: victim.id, lionId: lion.id });
   }
 
   private collectItems(marble: Marble) {

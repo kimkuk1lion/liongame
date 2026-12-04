@@ -384,6 +384,55 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.aimGraphics.clear().setVisible(false);
   }
 
+  playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
+    const { scene } = this;
+    const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
+    const shade = PLAYER_COLOR_SHADES[victimIndex % PLAYER_COLOR_SHADES.length];
+    const fx = scene.add.container(point.x, point.y);
+    this.board.add(fx);
+
+    // White flash and an expanding shock ring.
+    const flash = scene.add.circle(0, 0, 30 * S, 0xffffff, 0.95);
+    const ring = scene.add.circle(0, 0, 20 * S).setStrokeStyle(8 * S, PALETTE.sun, 1);
+    fx.add([ring, flash]);
+    scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
+    scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
+
+    // Glass shards in the victim's colour fly out, spin and fall away.
+    const shardCount = 16;
+    for (let i = 0; i < shardCount; i += 1) {
+      const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.5;
+      const distance = (90 + Math.random() * 90) * S;
+      const size = (12 + Math.random() * 10) * S;
+      const shard = scene.add.triangle(0, 0, 0, -size, size * 0.8, size * 0.7, -size * 0.8, size * 0.6, i % 3 === 0 ? 0xffffff : i % 2 ? color : shade)
+        .setStrokeStyle(2, PALETTE.ink, 0.6)
+        .setRotation(Math.random() * Math.PI);
+      fx.add(shard);
+      scene.tweens.add({
+        targets: shard,
+        x: Math.cos(angle) * distance,
+        y: Math.sin(angle) * distance + 18 * S,
+        rotation: shard.rotation + (Math.random() - 0.5) * 8,
+        scale: 0.2,
+        alpha: 0,
+        duration: 480 + Math.random() * 220,
+        ease: "Cubic.easeOut",
+      });
+    }
+
+    // Score pop.
+    const label = scene.add.text(0, -10 * S, `+${points}`, {
+      fontFamily: FONT_FAMILY, fontSize: `${Math.round(34 * S)}px`, fontStyle: "bold",
+      color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 8,
+    }).setOrigin(0.5).setScale(0.4);
+    fx.add(label);
+    scene.tweens.add({ targets: label, scale: 1, duration: 160, ease: "Back.easeOut" });
+    scene.tweens.add({ targets: label, y: -70 * S, alpha: 0, delay: 380, duration: 420, ease: "Quad.easeIn" });
+
+    scene.cameras.main.shake(140, 0.006);
+    scene.time.delayedCall(900, () => fx.destroy(true));
+  }
+
   showPlacement(point: { x: number; y: number } | null, valid: boolean) {
     const g = this.placementGraphics.clear();
     if (!point) {

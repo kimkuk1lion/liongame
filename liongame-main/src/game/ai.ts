@@ -170,8 +170,10 @@ function simulateShotValue(
       if (other.id === moving.id || other.inHole || !other.alive) continue;
       if (!overlaps(other.x, other.y, moving.x, moving.y, MARBLE_RADIUS, MARBLE_RADIUS)) continue;
       if (moving.lion) {
+        // Matches System: the lion keeps rolling after a capture.
         other.alive = false;
         moving.score += SCORE_RULES.lionCapture;
+        continue;
       } else if (other.lion) {
         moving.alive = false;
         other.score += SCORE_RULES.lionCapture;

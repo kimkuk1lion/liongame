@@ -30,6 +30,8 @@ export interface BoardRenderer {
   setPhaseThrough(marbleIndex: number | null): void;
   showAim(aim: AimPreview): void;
   hideAim(): void;
+  /** Burst effect where the lion swallowed a marble (board coordinates). */
+  playCapture(point: { x: number; y: number }, victimIndex: number, points: number): void;
   /** Ghost of an obstacle about to be installed; `null` hides it. */
   showPlacement(point: { x: number; y: number } | null, valid: boolean): void;
   /** Converts a screen (canvas) point to board coordinates. */

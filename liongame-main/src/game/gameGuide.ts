@@ -20,7 +20,7 @@ export function openGameGuide(scene: Phaser.Scene) {
     { icon: "trophy", color: PALETTE.sun, title: "목표", body: "끝까지 살아남는 마지막 구슬이 승리!" },
     { icon: "play", color: PALETTE.orange, title: "구슬 조작", body: "내 구슬을 뒤로 당겼다 놓으면 발사. 멀리 당길수록 세게 나가요. 게이지가 가운데일 때 놓으면 방향이 정확해요." },
     { icon: "map", color: PALETTE.teal, title: "홀과 점수", body: "번호 순서대로 목표 홀에 넣으면 100점. 일반 구슬끼리 부딪히면 점수 없이 목표 홀로 이동해요." },
-    { icon: "profile", color: PALETTE.red, title: "사자 구슬", body: "마지막 홀을 지나면 사자 구슬로 변신! 상대를 맞히면 30점, 맞은 구슬은 탈락해요." },
+    { icon: "profile", color: PALETTE.red, title: "사자 구슬", body: "마지막 홀을 지나면 사자 구슬로 변신! 상대를 맞히면 30점, 맞은 구슬은 탈락하고 사자는 계속 굴러가요." },
     { icon: "gear", color: 0xa66bf0, title: "아이템", body: "안정화 렌즈: 방향 흔들림 절반\n장애물 키트: 원하는 곳에 벽 설치\n장애물 관통: 이번 샷은 벽을 통과" },
   ];
   const sectionTop = panelTop + 210;

@@ -9,6 +9,7 @@ import { marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
+import { SCORE_RULES } from "../Marble";
 import { openGameGuide } from "../gameGuide";
 import {
   addButton,
@@ -511,8 +512,10 @@ export class Game extends Scene {
         onSoundEffect: playSoundEffect,
         obstacleSeed: this.obstacleSeed,
         onObstacleRotation: (obstacles) => renderer.updateObstacleRotations(obstacles),
+        onCapture: ({ x, y, victimId }) => renderer.playCapture({ x, y }, victimId, SCORE_RULES.lionCapture),
       },
     );
+    if (import.meta.env.DEV) (this as unknown as { debugSystem: System }).debugSystem = system;
     const advanceObstacleRotation = (_time: number, delta: number) => {
       system.advanceRotatingObstacles(delta);
     };
