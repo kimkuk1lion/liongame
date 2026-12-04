@@ -158,14 +158,14 @@ export class Game extends Scene {
     startBackgroundMusic();
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f1e9).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, 0xfaf9f3).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, UI_COLORS.cream).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, UI_COLORS.ink).setOrigin(0);
     const ambient = this.add.graphics();
-    ambient.lineStyle(2, 0xd9ddd5, 1).lineBetween(64, GAME_TOP_MARGIN - 8, GAME_WINDOW_WIDTH - 64, GAME_TOP_MARGIN - 8);
-    this.add.rectangle(boardX - 12, boardY - 12, GAME_WIDTH + 24, GAME_HEIGHT + 24, 0x9bb3a6, 0.28)
+    ambient.lineStyle(2, UI_COLORS.gold, 0.78).lineBetween(64, GAME_TOP_MARGIN - 8, GAME_WINDOW_WIDTH - 64, GAME_TOP_MARGIN - 8);
+    this.add.rectangle(boardX - 14, boardY - 14, GAME_WIDTH + 28, GAME_HEIGHT + 28, UI_COLORS.ink, 0.28)
       .setOrigin(0);
     this.add.nineslice(boardX + GAME_WIDTH / 2, boardY + GAME_HEIGHT / 2, "game-ui-panel", undefined,
-      GAME_WIDTH + 20, GAME_HEIGHT + 20, 18, 18, 18, 18).setTint(0xf0f6f1);
+      GAME_WIDTH + 24, GAME_HEIGHT + 24, 18, 18, 18, 18).setTint(0xe4dccb);
     this.createMarbleTextures();
     const board = this.add.container(boardX, boardY);
     const background = this.add
@@ -177,7 +177,7 @@ export class Game extends Scene {
       color: "#25352d",
       fontSize: 17,
       fontStyle: "bold",
-      backgroundColor: "#f8f7f2",
+      backgroundColor: "#faf7ef",
       padding: { x: 12, y: 7 },
     }).setDepth(100);
     const addPanel = (x: number, y: number, width: number, height: number) => addUiPanel(this, x, y, width, height, {
@@ -185,7 +185,7 @@ export class Game extends Scene {
       stroke: UI_COLORS.line,
       radius: 16,
     });
-    const sideX = GAME_WINDOW_WIDTH - 80;
+    const sideX = GAME_WINDOW_WIDTH - 94;
     const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
     const scorecardHeight = 72;
     const scorecardGap = 12;
@@ -219,7 +219,7 @@ export class Game extends Scene {
         ? playerBoxImageTextureKey(i, this.playerBoxImages[i]!)
         : "";
       this.add.circle(left + 32, scorecardY, 23, 0xffffff, 0.92)
-        .setStrokeStyle(2, 0xffffff, 0.9)
+        .setStrokeStyle(2, UI_COLORS.paper, 0.95)
         .setDepth(6);
       if (this.playerBoxImages[i] && this.textures.exists(profileImageKey)) {
         const profileImage = this.add.image(left + 32, scorecardY, profileImageKey)
@@ -268,9 +268,9 @@ export class Game extends Scene {
     const aimFan = this.add.graphics().setVisible(false).setDepth(2.5);
     const timingMeter = this.add.container(GAME_WINDOW_WIDTH / 2, GAME_TOP_MARGIN - 32);
     const timingBack = addPanel(0, 0, 314, 54);
-    const timingTrack = this.add.rectangle(0, 0, 280, 14, 0xe0e3db);
-    const timingSweetSpot = this.add.rectangle(0, 0, 32, 24, 0x345640, 1);
-    const timingNeedle = this.add.circle(-140, 0, 10, 0x345640).setStrokeStyle(2, 0xffffff);
+    const timingTrack = this.add.rectangle(0, 0, 280, 14, UI_COLORS.line);
+    const timingSweetSpot = this.add.rectangle(0, 0, 32, 24, UI_COLORS.green, 1);
+    const timingNeedle = this.add.circle(-140, 0, 10, UI_COLORS.gold).setStrokeStyle(2, UI_COLORS.paper);
     const timingCaption = addGameText(this, 0, -30, "타이밍", {
       color: "#39483d",
       fontSize: 15,
@@ -428,7 +428,7 @@ export class Game extends Scene {
           background.setTexture(args.map.obstacleMaterial === "moss" ? "game-background-grass"
             : args.map.obstacleMaterial === "stone" ? "game-background-stone" : "game-background-sandstone");
           terrain.clear();
-          terrain.fillStyle(args.map.backgroundColor, 0.08).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+          terrain.fillStyle(args.map.backgroundColor, 0.38).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
           obstacleImages.splice(0).forEach((image) => image.destroy());
           obstacleShadowImages.splice(0).forEach((image) => image.destroy());
           if (args.obstaclesEnabled) {
@@ -504,15 +504,15 @@ export class Game extends Scene {
           const active = i === args.turn && args.state !== "game_over";
           const card = scorecardBackgrounds[i];
           card.setScale(active ? 1.035 : 1).setAlpha(marble.alive ? (active ? 1 : 0.86) : 0.48);
-          const textColor = "#26352f";
-          card.setFillStyle(active ? 0xeaf2df : UI_COLORS.paper, 1)
-            .setStrokeStyle(active ? 4 : 2, active ? UI_COLORS.gold : UI_COLORS.line, 1);
+          const textColor = "#192723";
+          card.setFillStyle(active ? UI_COLORS.selected : UI_COLORS.paper, 1)
+            .setStrokeStyle(active ? 3 : 1, active ? UI_COLORS.gold : UI_COLORS.line, 1);
           scorecardNames[i].setColor(textColor).setAlpha(marble.alive ? 1 : 0.6);
           fitGameText(scorecardScores[i].setColor(textColor).setText(`${marble.score}점`), scorecardWidth - 74, 34)
             .setAlpha(marble.alive ? 1 : 0.55);
           scorecardStatuses[i]
             .setText(!marble.alive ? "탈락" : active && isComputerTurn ? "AI 차례" : active ? "차례" : marble.lion ? "사자" : "대기")
-            .setColor(textColor)
+            .setColor(active ? "#8a6825" : textColor)
             .setAlpha(marble.alive ? 1 : 0.68);
           fitGameText(scorecardStatuses[i], 48, 25);
         });
@@ -534,10 +534,10 @@ export class Game extends Scene {
             const targetHole = !marble.lion ? holeImages[marble.hole] : undefined;
             if (targetHole) {
               targetHole.setAlpha(1);
-              targetHoleMarker.lineStyle(4 * GAME_SCALE, 0xffd24a, 0.96);
+              targetHoleMarker.lineStyle(3 * GAME_SCALE, UI_COLORS.gold, 0.96);
               targetHoleMarker.strokeCircle(targetHole.x, targetHole.y, 44 * GAME_SCALE);
             }
-            turnMarker.lineStyle(4 * GAME_SCALE, 0xffd24a, 0.95);
+            turnMarker.lineStyle(3 * GAME_SCALE, UI_COLORS.gold, 0.95);
             turnMarker.strokeCircle(marble.x, marble.y, 24 * GAME_SCALE);
           }
 
@@ -758,7 +758,7 @@ export class Game extends Scene {
         this.scene.start("Lobby");
       },
     );
-    addPanel(sideX, 800, 148, 370);
+    addPanel(sideX, 800, 164, 370);
     addGameText(this, sideX - 80, 610, "소리", {
       color: "#39483d", fontSize: 17, fontStyle: "bold",
     });
@@ -781,8 +781,8 @@ export class Game extends Scene {
         const enabled = soundSettings[setting];
         button.setText(`${label}  ${enabled ? "켜짐 ●" : "꺼짐 ○"}`);
         buttonBackground.clear();
-        buttonBackground.fillStyle(enabled ? 0x345640 : 0x899188, 1)
-          .fillRoundedRect(sideX - 66, y - 16, 132, 32, 8);
+        buttonBackground.fillStyle(enabled ? UI_COLORS.green : UI_COLORS.muted, 1)
+          .fillRoundedRect(sideX - 72, y - 16, 144, 32, 8);
       };
       button.on("pointerdown", () => {
         soundSettings[setting] = !soundSettings[setting];
@@ -799,15 +799,15 @@ export class Game extends Scene {
 
     const createVolumeSlider = (y: number, label: string, setting: "bgmVolume" | "sfxVolume") => {
       const centerX = sideX;
-      const width = 124;
+      const width = 140;
       const left = centerX - width / 2;
       const valueLabel = addGameText(this, centerX, y - 18, "", {
         color: "#73786f",
         fontSize: 13,
       }).setOrigin(0.5);
-      const track = this.add.rectangle(centerX, y + 12, width, 8, 0xd8d8cf);
-      const fill = this.add.rectangle(left, y + 12, 0, 8, 0x345640).setOrigin(0, 0.5);
-      const knob = this.add.circle(left, y + 12, 8, 0x345640).setStrokeStyle(2, 0xffffff);
+      const track = this.add.rectangle(centerX, y + 12, width, 8, UI_COLORS.line);
+      const fill = this.add.rectangle(left, y + 12, 0, 8, UI_COLORS.green).setOrigin(0, 0.5);
+      const knob = this.add.circle(left, y + 12, 8, UI_COLORS.gold).setStrokeStyle(2, UI_COLORS.paper);
       const hitArea = this.add.rectangle(centerX, y + 12, width, 36, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true });
       const update = () => {
@@ -847,7 +847,7 @@ export class Game extends Scene {
     createVolumeSlider(770, "BGM", "bgmVolume");
     createVolumeSlider(840, "효과음", "sfxVolume");
 
-    addUiButton(this, sideX, 926, 144, 46, "로비로 나가기", () => {
+    addUiButton(this, sideX, 926, 160, 46, "로비로 나가기", () => {
         playSoundEffect("ui");
         system.stop();
         if (this.onlineRoom) {
@@ -858,13 +858,13 @@ export class Game extends Scene {
         this.scene.start("Lobby");
       }, { tone: "primary", fontSize: 14, radius: 12, paddingX: 8 });
 
-    addPanel(sideX, 548, 148, 48);
-    addUiButton(this, sideX, 548, 144, 42, "게임 방법", () => {
+    addPanel(sideX, 548, 164, 48);
+    addUiButton(this, sideX, 548, 160, 42, "게임 방법", () => {
       playSoundEffect("ui");
       openGameGuide(this);
     }, { tone: "quiet", fontSize: 13, radius: 11, paddingX: 6 });
 
-    addPanel(sideX, 390, 148, 200);
+    addPanel(sideX, 390, 164, 200);
     addGameText(this, sideX, 310, "보유 아이템", {
       color: "#39483d", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0.5);
@@ -872,7 +872,7 @@ export class Game extends Scene {
       color: "#73786f", fontSize: 10, align: "center", wordWrap: { width: 138 },
     }).setOrigin(0.5);
     const emptyItemsText = addGameText(this, sideX, 405, "보유 아이템 없음", {
-      color: "#73786f", fontSize: 12, align: "center",
+      color: "#73786f", fontSize: 13, align: "center",
     }).setOrigin(0.5);
     const itemRows = new Map<GameItemType, {
       background: Phaser.GameObjects.Shape;
@@ -889,19 +889,19 @@ export class Game extends Scene {
     (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type) => {
       const detail = GAME_ITEM_DETAILS[type];
       const y = itemRowY[type];
-      const background = addUiPanel(this, sideX, y, 132, 42, {
+      const background = addUiPanel(this, sideX, y, 150, 42, {
         fill: UI_COLORS.paper, stroke: UI_COLORS.line, radius: 12, strokeWidth: 1,
       });
-      const icon = addGameText(this, sideX - 48, y, detail.icon, {
+      const icon = addGameText(this, sideX - 55, y, detail.icon, {
         color: `#${detail.color.toString(16).padStart(6, "0")}`, fontSize: 20, fontStyle: "bold",
       }).setOrigin(0.5);
       const name = fitGameText(addGameText(this, sideX + 4, y - 7, detail.name, {
-        color: "#25352d", fontSize: 11, fontStyle: "bold",
-      }).setOrigin(0, 0.5), 88, 20);
+        color: "#25352d", fontSize: 13, fontStyle: "bold",
+      }).setOrigin(0, 0.5), 102, 20);
       const status = fitGameText(addGameText(this, sideX + 4, y + 10, "보유 중", {
-        color: "#73786f", fontSize: 9, align: "left",
-      }).setOrigin(0, 0.5), 88, 16);
-      const hitArea = this.add.rectangle(sideX, y, 132, 42, 0xffffff, 0.001)
+        color: "#73786f", fontSize: 10, align: "left",
+      }).setOrigin(0, 0.5), 102, 16);
+      const hitArea = this.add.rectangle(sideX, y, 150, 42, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: type !== "stability-lens" });
       hitArea.on("pointerdown", () => {
         if (type === "stability-lens" || !canUseCurrentTurn()) return;
@@ -960,8 +960,8 @@ export class Game extends Scene {
             : type === "obstacle-kit"
               ? selected ? "설치할 곳을 누르세요" : "눌러서 설치 위치 선택"
               : selected ? "선택됨 · 이번 샷" : "눌러서 이번 샷에 사용");
-        row.status.setColor(selected ? "#176443" : owned ? "#315b54" : "#73786f");
-        row.background.setFillStyle(selected ? 0xeaf2df : owned ? 0xf4f3ed : UI_COLORS.paper, 1);
+        row.status.setColor(selected ? "#286047" : owned ? "#31463c" : "#6f756f");
+        row.background.setFillStyle(selected ? UI_COLORS.selected : owned ? UI_COLORS.raised : UI_COLORS.paper, 1);
         row.background.setVisible(owned);
         row.icon.setVisible(owned);
         row.name.setVisible(owned);
@@ -1009,11 +1009,11 @@ export class Game extends Scene {
       timingNeedle.setX((forcedSpread === undefined ? position : error) * 132);
       const accurate = error < accurateTimingThreshold;
       timingNeedle.setFillStyle(
-          accurate ? 0x345640 : error < moderateTimingThreshold ? 0xe1c16d : 0xd97b6a,
+          accurate ? UI_COLORS.green : error < moderateTimingThreshold ? UI_COLORS.gold : UI_COLORS.red,
       );
       timingCaption
         .setText(accurate ? "좋은 타이밍" : error < moderateTimingThreshold ? "조금 늦음" : "방향 편차 큼")
-        .setColor(accurate ? "#345640" : error < moderateTimingThreshold ? "#a77a2f" : "#a45f4e");
+        .setColor(accurate ? "#286047" : error < moderateTimingThreshold ? "#8a6825" : "#b95645");
       return {
         error,
         spread: forcedSpread ?? (2 * Math.PI) / 180 + error * maxSpreadRadians,
