@@ -12,7 +12,7 @@ const config: Types.Core.GameConfig = {
   width: GAME_WINDOW_WIDTH,
   height: GAME_WINDOW_HEIGHT,
   parent: "game-container",
-  backgroundColor: "#eee9dc",
+  backgroundColor: "#f0f3ed",
   scale: {
     mode: Scale.FIT,
     autoCenter: Scale.CENTER_BOTH,
@@ -25,10 +25,8 @@ const config: Types.Core.GameConfig = {
 };
 
 const StartGame = (parent: string) =>
-  Promise.all([
-    document.fonts.load('16px "Gowun Dodum"'),
-    document.fonts.load('16px "Kenney Future Narrow"'),
-  ])
+  document.fonts
+    .load('16px "Gowun Dodum"')
     .catch(() => [])
     .then(() => new Game({ ...config, parent }));
 

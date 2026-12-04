@@ -1,28 +1,23 @@
 import type { Scene } from "phaser";
 
-// Visual direction adapted with unslop by Damir Sokolovsky (CC BY 4.0).
-
 export const UI_COLORS = {
-  ink: 0x192723,
-  green: 0x286047,
-  greenDark: 0x194432,
-  cream: 0xeee9dc,
-  paper: 0xfaf7ef,
-  raised: 0xf3efe4,
-  selected: 0xf2e3bd,
-  line: 0xd8d1c2,
-  muted: 0x6f756f,
-  gold: 0xd3a949,
-  red: 0xb95645,
+  ink: 0x26352f,
+  green: 0x315f4b,
+  greenDark: 0x244b3b,
+  cream: 0xf8f6ef,
+  paper: 0xfffdf8,
+  line: 0xd9ddd5,
+  muted: 0x758078,
+  gold: 0xe4b64f,
+  red: 0xc8644f,
 } as const;
 
 export type UiButtonTone = "primary" | "secondary" | "quiet" | "danger";
 
 function uiTextScale(scene: Scene) {
-  // Phaser reports the inverse of the canvas' on-screen scale here.
-  const measuredScale = Math.max(scene.scale.displayScale.x, scene.scale.displayScale.y);
-  const canvasScale = Number.isFinite(measuredScale) && measuredScale > 0 ? 1 / measuredScale : 0.42;
-  return Math.max(1, Math.min(2.5, 0.84 / canvasScale));
+  const measuredScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
+  const displayScale = Number.isFinite(measuredScale) && measuredScale > 0 ? measuredScale : 0.42;
+  return Math.max(1, Math.min(2, 0.84 / displayScale));
 }
 
 /** Keep HTML dialogs at normal CSS size instead of shrinking them with the game canvas. */
@@ -61,12 +56,12 @@ export function addUiPanel(
     y,
     width,
     height,
-    radius: options.radius ?? 16,
+    radius: options.radius ?? 18,
     color: options.fill ?? UI_COLORS.paper,
     alpha: 1,
     strokeColor: options.stroke ?? UI_COLORS.line,
     strokeAlpha: 1,
-    strokeWidth: options.strokeWidth ?? 1,
+    strokeWidth: options.strokeWidth ?? 2,
   });
   return panel;
 }
@@ -94,20 +89,20 @@ export function addUiButton(
     : tone === "danger"
       ? { fill: UI_COLORS.red, text: 0xffffff, stroke: 0xa84b3a, hover: 0xd4755e }
       : tone === "quiet"
-        ? { fill: UI_COLORS.cream, text: UI_COLORS.greenDark, stroke: UI_COLORS.line, hover: 0xe5dfd1 }
-        : { fill: UI_COLORS.paper, text: UI_COLORS.ink, stroke: UI_COLORS.line, hover: UI_COLORS.raised };
+        ? { fill: UI_COLORS.cream, text: UI_COLORS.greenDark, stroke: UI_COLORS.line, hover: 0xeeeadd }
+        : { fill: UI_COLORS.paper, text: UI_COLORS.ink, stroke: UI_COLORS.line, hover: 0xf0efe8 };
   const background = scene.rexUI.add.roundRectangle({
     x: 0,
     y: 0,
     width,
     height,
-    radius: options.radius ?? 12,
+    radius: options.radius ?? 16,
     color: colors.fill,
     strokeColor: colors.stroke,
-    strokeWidth: 1,
+    strokeWidth: tone === "primary" || tone === "danger" ? 2 : 1,
   });
   const text = scene.add.text(0, 0, label, {
-    fontFamily: '"Kenney Future Narrow", "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif',
+    fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
     fontSize: Math.round((options.fontSize ?? 20) * textScale),
     fontStyle: "bold",
     color: `#${colors.text.toString(16).padStart(6, "0")}`,
@@ -152,22 +147,22 @@ export function addUiActionButton(
   const tone = options.tone ?? "secondary";
   const textScale = uiTextScale(scene);
   const colors = tone === "primary"
-    ? { fill: UI_COLORS.green, stroke: UI_COLORS.greenDark, title: UI_COLORS.paper, subtitle: 0xe5eee6, hover: 0x347258 }
+    ? { fill: UI_COLORS.green, stroke: UI_COLORS.greenDark, title: UI_COLORS.paper, subtitle: 0xe5eee6, hover: 0x3c7059 }
     : tone === "danger"
       ? { fill: UI_COLORS.red, stroke: 0xa84b3a, title: 0xffffff, subtitle: 0xffe9e2, hover: 0xd4755e }
-      : { fill: UI_COLORS.paper, stroke: UI_COLORS.line, title: UI_COLORS.ink, subtitle: UI_COLORS.muted, hover: UI_COLORS.raised };
+      : { fill: UI_COLORS.paper, stroke: UI_COLORS.line, title: UI_COLORS.ink, subtitle: UI_COLORS.muted, hover: 0xf0efe8 };
   const background = scene.rexUI.add.roundRectangle({
     x: 0,
     y: 0,
     width,
     height,
-    radius: options.radius ?? 16,
+    radius: options.radius ?? 18,
     color: colors.fill,
     strokeColor: colors.stroke,
     strokeWidth: tone === "primary" || tone === "danger" ? 2 : 1,
   });
   const titleText = scene.add.text(0, 0, title, {
-    fontFamily: '"Kenney Future Narrow", "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif',
+    fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
     fontSize: Math.round(22 * textScale),
     fontStyle: "bold",
     color: `#${colors.title.toString(16).padStart(6, "0")}`,
@@ -175,7 +170,7 @@ export function addUiActionButton(
     wordWrap: { width: width - 48 },
   }).setOrigin(0.5);
   const subtitleText = scene.add.text(0, 0, subtitle, {
-    fontFamily: '"Kenney Future Narrow", "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif',
+    fontFamily: "Gowun Dodum, Trebuchet MS, Malgun Gothic, sans-serif",
     fontSize: Math.round(14 * textScale),
     color: `#${colors.subtitle.toString(16).padStart(6, "0")}`,
     align: "center",

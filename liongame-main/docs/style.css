@@ -6,14 +6,6 @@
   font-display: block;
 }
 
-@font-face {
-  font-family: "Kenney Future Narrow";
-  src: url("./fonts/KenneyFutureNarrow.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: block;
-}
-
 html,
 body {
   width: 100%;
@@ -21,36 +13,17 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: #eee9dc;
-  font-family: "Kenney Future Narrow", "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif;
-  color: #192723;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  background-color: #eaf2ee;
+  font-family: "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif;
 }
 
 #game-container {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background-color: #eee9dc;
+  background-color: #eaf2ee;
 }
 
 #game-container canvas {
   display: block;
-}
-
-button,
-input {
-  font-family: "Kenney Future Narrow", "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif;
-}
-
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid #d3a949;
-  outline-offset: 3px;
-}
-
-::selection {
-  color: #192723;
-  background: #f2e3bd;
 }

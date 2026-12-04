@@ -65,9 +65,6 @@ export class Lobby extends Scene {
   private onlineScreenActive = false;
   private onlineDirectoryConnecting = false;
   private heroMarble?: Phaser.GameObjects.Image;
-  private heroDecorations: Phaser.GameObjects.Shape[] = [];
-  private heroTitle?: Phaser.GameObjects.Text;
-  private heroSubtitle?: Phaser.GameObjects.Text;
 
   constructor() {
     super("Lobby");
@@ -95,12 +92,12 @@ export class Lobby extends Scene {
     this.playerBoxBackgroundImage = loadPlayerBoxBackgroundImage();
     startBackgroundMusic();
     this.drawLobbyBackdrop();
-    this.drawMascot(GAME_WINDOW_WIDTH / 2, 230);
-    this.heroTitle = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 392, "사자 구슬 게임", {
-      color: "#faf7ef", fontSize: 44, fontStyle: "bold",
+    this.drawMascot(GAME_WINDOW_WIDTH / 2, 285);
+    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 464, "사자 구슬 게임", {
+      color: "#25352d", fontSize: 44, fontStyle: "bold",
     }).setOrigin(0.5), 760, 72);
-    this.heroSubtitle = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 450, "당기고 놓아 구슬을 다음 홀로 보내세요", {
-      color: "#d2d8d0", fontSize: 16,
+    fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 518, "당기고 놓아 구슬을 다음 홀로 보내세요", {
+      color: "#73786f", fontSize: 16,
     }).setOrigin(0.5), 820, 36);
     this.drawAccountControl();
     this.showMenu();
@@ -119,7 +116,7 @@ export class Lobby extends Scene {
       } else {
         this.scene.start("Auth", { forceLogin: true });
       }
-    }, { tone: "quiet", fontSize: 14, radius: 12, paddingX: 10 });
+    }, { tone: "quiet", fontSize: 14, radius: 18, paddingX: 10 });
     if (supabase) {
       void supabase.auth.getSession().then(({ data }) => {
         if (!label.active) return;
@@ -129,28 +126,19 @@ export class Lobby extends Scene {
   }
 
   private drawLobbyBackdrop() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xeee9dc).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0x192723).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f1e9).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 620, 0xfaf9f3).setOrigin(0);
     const decor = this.add.graphics();
-    decor.lineStyle(2, 0xd3a949, 0.72).lineBetween(72, 620, GAME_WINDOW_WIDTH - 72, 620);
+    decor.lineStyle(2, 0xd9ddd5, 1).lineBetween(72, 620, GAME_WINDOW_WIDTH - 72, 620);
   }
 
   private drawMascot(x: number, y: number) {
     const marbleTexture = this.getMarblePreviewTexture(this.marbleAppearance);
-    this.heroDecorations = [
-      this.add.ellipse(x, y + 12, 128, 22, 0x101b18, 0.5),
-      this.add.circle(x, y, 76, 0x101b18).setStrokeStyle(3, 0xd3a949, 0.9),
-      this.add.circle(x, y, 67, 0xfaf7ef, 0.08).setStrokeStyle(1, 0xfaf7ef, 0.42),
-    ];
-    this.heroMarble = this.add.image(x, y, marbleTexture).setDisplaySize(124, 124);
+    this.heroMarble = this.add.image(x, y, marbleTexture).setDisplaySize(140, 140);
   }
 
   private clearView() {
     this.onlineScreenActive = false;
-    this.heroMarble?.setVisible(false);
-    this.heroDecorations.forEach((decoration) => decoration.setVisible(false));
-    this.heroTitle?.setVisible(false);
-    this.heroSubtitle?.setVisible(false);
     this.viewCleanups.forEach((cleanup) => cleanup());
     this.viewCleanups = [];
     this.viewObjects.forEach((object) => object.destroy());
@@ -164,13 +152,8 @@ export class Lobby extends Scene {
 
   private showMenu() {
     this.clearView();
-    if (this.heroMarble?.active) {
-      this.heroMarble.setTexture(this.getMarblePreviewTexture(this.marbleAppearance)).setVisible(true);
-    }
-    this.heroDecorations.forEach((decoration) => decoration.setVisible(true));
-    this.heroTitle?.setVisible(true);
-    this.heroSubtitle?.setVisible(true);
-    this.keep(addUiButton(this, GAME_WINDOW_WIDTH / 2, 550, 380, 82, "게임 방법 · 조작 / 점수 / 아이템", () => {
+    if (this.heroMarble?.active) this.heroMarble.setTexture(this.getMarblePreviewTexture(this.marbleAppearance));
+    this.keep(addUiButton(this, GAME_WINDOW_WIDTH / 2, 620, 380, 82, "게임 방법 · 조작 / 점수 / 아이템", () => {
       playSoundEffect("ui");
       openGameGuide(this);
     }, { tone: "quiet", fontSize: 17, radius: 16 }));
@@ -180,7 +163,7 @@ export class Lobby extends Scene {
         title === "플레이" ? "혼자 플레이" : title,
         primary ? "컴퓨터와 대전" : "방을 만들거나 참여하기",
         () => { playSoundEffect("ui"); action(); },
-        { tone: primary ? "primary" : "secondary", radius: 18 },
+        { tone: primary ? "primary" : "secondary", radius: 28 },
       ));
     };
     mainCard(305, "플레이", true, () => this.showStart());
@@ -453,9 +436,9 @@ export class Lobby extends Scene {
       const y = 1080 + row * 96;
       const selected = this.marbleAppearance.kind === "animal" && this.marbleAppearance.animal === animal.id;
       const art = this.keep(addUiPanel(this, x, y - 4, 210, 86, {
-        fill: selected ? UI_COLORS.selected : UI_COLORS.paper,
-        stroke: selected ? UI_COLORS.gold : UI_COLORS.line,
-        strokeWidth: selected ? 2 : 1,
+        fill: selected ? 0xeaf2df : UI_COLORS.paper,
+        stroke: selected ? UI_COLORS.green : UI_COLORS.line,
+        strokeWidth: selected ? 3 : 1,
         radius: 16,
       }));
       this.keep(this.add.image(x - 63, y - 4, this.getMarblePreviewTexture({ kind: "animal", animal: animal.id }))
@@ -465,8 +448,8 @@ export class Lobby extends Scene {
       }).setOrigin(0, 0.5));
       this.keep(this.add.rectangle(x, y - 4, 210, 86, 0xffffff, 0.001)
         .setInteractive({ useHandCursor: true })
-        .on("pointerover", () => art.setFillStyle(selected ? 0xead9ac : UI_COLORS.raised, 1))
-        .on("pointerout", () => art.setFillStyle(selected ? UI_COLORS.selected : UI_COLORS.paper, 1))
+        .on("pointerover", () => art.setFillStyle(selected ? 0xe4eddd : 0xf0efe8, 1))
+        .on("pointerout", () => art.setFillStyle(selected ? 0xeaf2df : UI_COLORS.paper, 1))
         .on("pointerdown", () => { void this.selectAnimalMarble(animal.id); }));
     });
     this.addActionButton(1340, "기본 이미지로 되돌리기", "플레이어 이미지, 박스 배경, 구슬 이미지를 기본값으로 초기화", () => {
@@ -829,12 +812,9 @@ export class Lobby extends Scene {
   }
 
   private addHeading(title: string) {
-    this.keep(addUiPanel(this, GAME_WINDOW_WIDTH / 2, 500, 680, 92, {
-      fill: UI_COLORS.ink, stroke: UI_COLORS.green, radius: 12,
-    }));
-    this.keep(this.add.rectangle(204, 500, 4, 40, UI_COLORS.gold).setOrigin(0.5));
-    this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 526, title, {
-      color: "#faf7ef", fontSize: 30, fontStyle: "bold",
+    this.keep(addUiPanel(this, GAME_WINDOW_WIDTH / 2, 656, 680, 88, { fill: UI_COLORS.paper, stroke: UI_COLORS.line }));
+    this.keep(fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, 656, title, {
+      color: "#26352f", fontSize: 28, fontStyle: "bold",
     }).setOrigin(0.5), 580, 48));
   }
 
@@ -842,18 +822,18 @@ export class Lobby extends Scene {
     const back = addUiButton(this, GAME_WINDOW_WIDTH / 2, y, 220, 62, "← 로비", () => {
       playSoundEffect("ui");
       action();
-    }, { tone: "quiet", fontSize: 17, radius: 12 });
+    }, { tone: "quiet", fontSize: 17, radius: 18 });
     this.keep(back);
   }
 
   private showStart() {
     this.clearView();
-    this.addHeading("게임 시작");
+    this.addHeading("게임을 시작합니다");
     this.drawModePicker();
-    this.drawPlayerCountPicker(990);
+    this.drawPlayerCountPicker(855);
     if (this.playMode === "pve") {
       this.drawAiDifficultyPicker();
-      this.addActionButton(1410, "대전 시작", `나 1명 · 컴퓨터 ${this.playerCount - 1}명 · ${GAME_MAPS[this.selectedMap].name}`, () => {
+      this.addActionButton(1230, "PvE 시작", `나 1명 · 컴퓨터 ${this.playerCount - 1}명 · ${GAME_MAPS[this.selectedMap].name}`, () => {
         this.scene.start("Game", {
           initialMapIndex: this.selectedMap,
           initialPlayerCount: this.playerCount,
@@ -865,18 +845,18 @@ export class Lobby extends Scene {
     } else {
       const saved = hasSavedProgress(this.playerCount);
       if (saved) {
-        this.addActionButton(1230, "이어하기", `${this.playerCount}인 · 저장된 진행 상황`, () => {
+        this.addActionButton(1070, "이어하기", `${this.playerCount}인 · 저장된 진행 상황`, () => {
           this.scene.start("Game", {
             resumeSavedGame: true,
             initialPlayerCount: this.playerCount,
             marbleAppearances: this.getPlayerMarbleAppearances(this.playerCount),
           });
         });
-        this.addActionButton(1380, "새 게임", `${this.playerCount}인 · ${GAME_MAPS[this.selectedMap].name}`, () => {
+        this.addActionButton(1230, "새 게임", `${this.playerCount}인 · ${GAME_MAPS[this.selectedMap].name}`, () => {
           this.showNewGameConfirm();
         });
       } else {
-        this.addActionButton(1290, "게임 시작", `${this.playerCount}인 · ${GAME_MAPS[this.selectedMap].name}`, () => {
+        this.addActionButton(1150, "게임 시작", `${this.playerCount}인 · ${GAME_MAPS[this.selectedMap].name}`, () => {
           this.scene.start("Game", {
             initialMapIndex: this.selectedMap,
             initialPlayerCount: this.playerCount,
@@ -885,11 +865,11 @@ export class Lobby extends Scene {
         });
       }
     }
-    this.addBackButton(1650);
+    this.addBackButton();
   }
 
   private drawModePicker() {
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 750, "플레이 방식", {
+    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 715, "플레이 방식", {
       color: "#34473b", fontSize: 19, fontStyle: "bold",
     }).setOrigin(0.5));
     ([
@@ -897,7 +877,7 @@ export class Lobby extends Scene {
       { mode: "pve" as const, x: 725, label: "PvE · 컴퓨터 대전" },
     ]).forEach(({ mode, x, label }) => {
       const selected = this.playMode === mode;
-      this.keep(addUiButton(this, x, 810, 320, 62, label, () => {
+      this.keep(addUiButton(this, x, 766, 320, 62, label, () => {
         playSoundEffect("ui");
         this.playMode = mode;
         this.showStart();
@@ -906,7 +886,7 @@ export class Lobby extends Scene {
   }
 
   private drawAiDifficultyPicker() {
-    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 1130, "컴퓨터 난이도", {
+    this.keep(addGameText(this, GAME_WINDOW_WIDTH / 2, 975, "컴퓨터 난이도", {
       color: "#34473b", fontSize: 19, fontStyle: "bold",
     }).setOrigin(0.5));
     const choices: Array<{ value: AiDifficulty; label: string }> = [
@@ -917,7 +897,7 @@ export class Lobby extends Scene {
     choices.forEach(({ value, label }, index) => {
       const x = GAME_WINDOW_WIDTH / 2 + (index - 1) * 150;
       const selected = this.aiDifficulty === value;
-      this.keep(addUiButton(this, x, 1185, 124, 54, label, () => {
+      this.keep(addUiButton(this, x, 1027, 124, 54, label, () => {
         playSoundEffect("ui");
         this.aiDifficulty = value;
         this.showStart();
@@ -1016,32 +996,32 @@ export class Lobby extends Scene {
     panel.setAttribute("aria-labelledby", "room-form-title");
     panel.style.cssText = [
       "box-sizing:border-box", "width:min(700px,90vw)", "padding:34px 38px 30px",
-      "border:1px solid #d8d1c2", "border-radius:16px", "background:#faf7ef",
-      "box-shadow:0 16px 40px rgba(25,39,35,.24)", "color:#192723",
-      "font-family:'Kenney Future Narrow','Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "line-height:1.5",
+      "border:1px solid #d9ddd5", "border-radius:22px", "background:#fffdf8",
+      "box-shadow:0 18px 48px rgba(38,53,47,.18)", "color:#26352f",
+      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "line-height:1.5",
     ].join(";");
     panel.innerHTML = `
       <form id="room-create-form" style="margin:0">
         <h2 id="room-form-title" style="margin:0 0 8px;font-size:30px;text-align:center">방 만들기</h2>
-        <p style="margin:0 0 26px;color:#6f756f;font-size:18px;text-align:center">방 제목과 비밀번호를 설정하세요.</p>
+        <p style="margin:0 0 26px;color:#758078;font-size:18px;text-align:center">방 제목과 비밀번호를 여기서 설정하세요.</p>
         <label for="room-title" style="display:block;margin-bottom:8px;font-size:18px;font-weight:700">방 제목</label>
         <input id="room-title" name="title" type="text" minlength="2" maxlength="24" required
           placeholder="2~24자" autocomplete="off"
-          style="box-sizing:border-box;width:100%;height:72px;padding:0 20px;border:1px solid #d8d1c2;border-radius:10px;background:#f3efe4;color:#192723;font:inherit;font-size:22px;outline-color:#286047">
+          style="box-sizing:border-box;width:100%;height:72px;padding:0 20px;border:1px solid #cfd5cc;border-radius:14px;background:#f4f3ed;color:#26352f;font:inherit;font-size:22px;outline-color:#315f4b">
         <label for="room-password-enabled" style="display:flex;align-items:center;gap:14px;min-height:120px;margin-top:14px;font-size:19px;font-weight:700;cursor:pointer">
-          <input id="room-password-enabled" type="checkbox" style="width:26px;height:26px;accent-color:#d3a949">
+          <input id="room-password-enabled" type="checkbox" style="width:28px;height:28px;accent-color:#315f4b">
           비밀번호 설정
         </label>
         <div id="room-password-row" hidden>
           <label for="room-password" style="display:block;margin:0 0 8px;font-size:18px;font-weight:700">방 비밀번호</label>
           <input id="room-password" name="password" type="password" minlength="4" maxlength="32"
             placeholder="4자 이상" autocomplete="new-password"
-          style="box-sizing:border-box;width:100%;height:72px;padding:0 20px;border:1px solid #d8d1c2;border-radius:10px;background:#f3efe4;color:#192723;font:inherit;font-size:22px;outline-color:#286047">
+          style="box-sizing:border-box;width:100%;height:72px;padding:0 20px;border:1px solid #cfd5cc;border-radius:14px;background:#f4f3ed;color:#26352f;font:inherit;font-size:22px;outline-color:#315f4b">
         </div>
         <div id="room-form-message" role="status" aria-live="polite" style="min-height:32px;margin-top:12px;color:#a45f4e;font-size:17px"></div>
         <div style="display:flex;gap:14px;margin-top:8px">
-          <button id="room-create-submit" type="submit" style="flex:1;min-height:64px;border:1px solid #194432;border-radius:10px;background:#286047;color:#faf7ef;font:inherit;font-size:19px;font-weight:700;cursor:pointer">방 만들기</button>
-          <button id="room-create-cancel" type="button" style="flex:1;min-height:64px;border:1px solid #d8d1c2;border-radius:10px;background:#f3efe4;color:#192723;font:inherit;font-size:19px;font-weight:700;cursor:pointer">취소</button>
+          <button id="room-create-submit" type="submit" style="flex:1;min-height:64px;border:1px solid #244b3b;border-radius:14px;background:#315f4b;color:#ffffff;font:inherit;font-size:19px;font-weight:700;cursor:pointer">방 만들기</button>
+          <button id="room-create-cancel" type="button" style="flex:1;min-height:64px;border:1px solid #d9ddd5;border-radius:14px;background:#f8f6ef;color:#26352f;font:inherit;font-size:19px;font-weight:700;cursor:pointer">취소</button>
         </div>
       </form>
     `;
@@ -1261,7 +1241,7 @@ export class Lobby extends Scene {
         playSoundEffect("ui");
         this.playerCount = count;
         this.showStart();
-      }, { tone: selected ? "primary" : "secondary", fontSize: 21, radius: 12 }));
+      }, { tone: selected ? "primary" : "secondary", fontSize: 21, radius: 16 }));
     }
   }
 
@@ -1295,8 +1275,8 @@ export class Lobby extends Scene {
     this.clearView();
     this.soundSettings = loadSoundSettings();
     this.addHeading("사운드 설정");
-    this.addSoundControl(830, "배경음악", "bgmEnabled", "bgmVolume");
-    this.addSoundControl(1100, "효과음", "sfxEnabled", "sfxVolume");
+    this.addSoundControl(790, "배경음악", "bgmEnabled", "bgmVolume");
+    this.addSoundControl(1060, "효과음", "sfxEnabled", "sfxVolume");
     this.addBackButton();
   }
 
@@ -1376,9 +1356,9 @@ export class Lobby extends Scene {
       const y = 800 + index * 205;
       const selected = index === this.selectedMap;
       const cardArt = this.keep(addUiPanel(this, x, y, 590, 165, {
-        fill: selected ? UI_COLORS.selected : UI_COLORS.paper,
-        stroke: selected ? UI_COLORS.gold : UI_COLORS.line,
-        strokeWidth: selected ? 2 : 1,
+        fill: selected ? 0xe9f1e8 : UI_COLORS.paper,
+        stroke: selected ? UI_COLORS.green : UI_COLORS.line,
+        strokeWidth: selected ? 3 : 2,
       }));
       const previewTexture = map.obstacleMaterial === "moss" ? "map-bg-grass"
         : map.obstacleMaterial === "stone" ? "map-bg-stone" : "map-bg-sandstone";
@@ -1389,7 +1369,7 @@ export class Lobby extends Scene {
         color: "#25352d", fontSize: 26, fontStyle: "bold",
       }));
       const obstacleDescription = this.obstaclesEnabled ? `방해물 ${map.obstacles.length}개` : "방해물 없이 플레이";
-      this.keep(addGameText(this, x - 215, y + 7, selected ? `선택됨 · ${obstacleDescription}` : obstacleDescription, {
+      this.keep(addGameText(this, x - 215, y + 7, selected ? `선택됨 ✓ · ${obstacleDescription}` : obstacleDescription, {
         color: selected ? "#345640" : "#73786f", fontSize: 16,
       }));
       const preview = this.keep(this.add.graphics());
@@ -1405,7 +1385,7 @@ export class Lobby extends Scene {
           .setDisplaySize(horizontal ? obstacleHeight : obstacleWidth,
             horizontal ? obstacleWidth : obstacleHeight)
           .setRotation(horizontal ? Math.PI / 2 : 0)
-          .setTint(map.obstacleMaterial === "moss" ? 0x9bbda5 : map.obstacleMaterial === "stone" ? 0xa4b9c2 : 0xc5a77b));
+          .setTint(map.obstacleMaterial === "moss" ? 0xbaffd7 : map.obstacleMaterial === "stone" ? 0xb7e5ff : 0xffe187));
         block.setAlpha(0.96);
       });
       map.holes.slice(0, 4).forEach((hole) => {
@@ -1413,10 +1393,10 @@ export class Lobby extends Scene {
         const holeY = y + (hole.y - 600) * 0.09;
         this.keep(this.add.image(holeX, holeY, "map-hole").setDisplaySize(20, 20));
       });
-      preview.lineStyle(2, selected ? UI_COLORS.gold : UI_COLORS.paper, selected ? 1 : 0.8)
+      preview.lineStyle(2, selected ? 0x159d68 : 0xffffff, 0.9)
         .strokeRoundedRect(x + 100, y - 56, 170, 112, 7);
-      card.on("pointerover", () => cardArt.setFillStyle(selected ? 0xead9ac : UI_COLORS.raised, 1));
-      card.on("pointerout", () => cardArt.setFillStyle(selected ? UI_COLORS.selected : UI_COLORS.paper, 1));
+      card.on("pointerover", () => cardArt.setFillStyle(selected ? 0xe3ede2 : 0xf0efe8, 1));
+      card.on("pointerout", () => cardArt.setFillStyle(selected ? 0xe9f1e8 : UI_COLORS.paper, 1));
       card.on("pointerdown", () => {
         playSoundEffect("ui");
         this.selectedMap = index;
@@ -1426,7 +1406,7 @@ export class Lobby extends Scene {
     });
     const optionY = 1390;
     this.keep(addUiButton(this, GAME_WINDOW_WIDTH / 2, optionY - 5, 590, 78,
-      `방해물 ${this.obstaclesEnabled ? "켜짐" : "꺼짐"}`, () => {
+      `방해물 ${this.obstaclesEnabled ? "켜짐 ●" : "꺼짐 ○"}`, () => {
       playSoundEffect("ui");
       this.obstaclesEnabled = !this.obstaclesEnabled;
       saveObstaclesEnabled(this.obstaclesEnabled);

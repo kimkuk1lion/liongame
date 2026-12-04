@@ -22,16 +22,16 @@ export class Auth extends Scene {
   }
 
   async create() {
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xeee9dc).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0x192723).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f1e9).setOrigin(0);
+    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, 710, 0xfaf9f3).setOrigin(0);
     const decor = this.add.graphics();
-    decor.lineStyle(2, 0xd3a949, 0.78).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
+    decor.lineStyle(2, 0xd9ddd5, 1).lineBetween(72, 710, GAME_WINDOW_WIDTH - 72, 710);
     const mark = this.add.graphics();
-    mark.lineStyle(5, 0xd3a949, 0.96).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
-    mark.lineStyle(3, 0xfaf7ef, 0.86).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
-    mark.fillStyle(0xd3a949, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
+    mark.lineStyle(5, 0x315f4b, 0.92).lineBetween(GAME_WINDOW_WIDTH / 2 - 42, 320, GAME_WINDOW_WIDTH / 2 + 20, 320);
+    mark.lineStyle(3, 0x758078, 0.8).strokeCircle(GAME_WINDOW_WIDTH / 2 + 30, 320, 19);
+    mark.fillStyle(0x315f4b, 1).fillCircle(GAME_WINDOW_WIDTH / 2 - 42, 320, 8);
     addGameText(this, GAME_WINDOW_WIDTH / 2, 440, "사자 구슬 게임", {
-      color: "#faf7ef", fontSize: 42, fontStyle: "bold",
+      color: "#26352f", fontSize: 42, fontStyle: "bold",
     }).setOrigin(0.5);
     if (!this.forceLogin) {
       try {
@@ -57,28 +57,28 @@ export class Auth extends Scene {
     const panel = document.createElement("div");
     panel.style.cssText = [
       "box-sizing:border-box", "width:min(520px,90vw)", "padding:32px 36px 28px",
-      "border:1px solid #d8d1c2", "border-radius:18px", "background:#faf7ef",
-      "box-shadow:0 10px 28px rgba(25,39,35,.18)", "color:#192723",
-      "font-family:'Kenney Future Narrow','Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "text-align:center", "line-height:1.55",
+      "border:1px solid #d9ddd5", "border-radius:22px", "background:#fffdf8",
+      "box-shadow:0 12px 34px rgba(38,53,47,.12)", "color:#26352f",
+      "font-family:'Gowun Dodum','Trebuchet MS','Malgun Gothic',sans-serif", "text-align:center", "line-height:1.55",
     ].join(";");
     panel.innerHTML = `
-      <div style="font-size:24px;font-weight:700;margin-bottom:7px">로그인</div>
-      <div style="font-size:14px;color:#6f756f;margin-bottom:20px">기록을 계정에 저장하고 이어서 플레이하세요</div>
+      <div style="font-size:25px;font-weight:700;margin-bottom:7px">로그인</div>
+      <div style="font-size:14px;color:#758078;margin-bottom:20px">기록을 계정에 저장하고 이어서 플레이하세요</div>
       <form id="email-form" style="margin:0;text-align:left">
         <label for="email" style="display:block;margin:0 0 5px;font-size:13px;font-weight:700">이메일</label>
         <input id="email" type="email" autocomplete="email" placeholder="이메일 주소" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #d8d1c2;border-radius:10px;background:#f3efe4;font-size:16px;color:#192723;outline-color:#286047">
+          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 10px;border:1px solid #cfd5cc;border-radius:12px;background:#f4f3ed;font-size:16px;color:#26352f;outline-color:#315f4b">
         <label for="password" style="display:block;margin:0 0 5px;font-size:13px;font-weight:700">비밀번호</label>
         <input id="password" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)" minlength="6" required
-          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #d8d1c2;border-radius:10px;background:#f3efe4;font-size:16px;color:#192723;outline-color:#286047">
-        <button id="email-login" type="submit" style="width:100%;height:52px;border:1px solid #194432;border-radius:10px;background:#286047;color:#faf7ef;font-weight:700;font-size:16px;cursor:pointer">이메일 로그인</button>
-        <button id="email-signup" type="button" style="display:block;margin:10px auto 0;padding:7px 12px;border:0;background:transparent;color:#286047;font-weight:700;font-size:14px;text-decoration:underline;cursor:pointer">이메일 회원가입</button>
+          style="box-sizing:border-box;width:100%;height:52px;padding:0 15px;margin:0 0 13px;border:1px solid #cfd5cc;border-radius:12px;background:#f4f3ed;font-size:16px;color:#26352f;outline-color:#315f4b">
+        <button id="email-login" type="submit" style="width:100%;height:52px;border:1px solid #244b3b;border-radius:12px;background:#315f4b;color:#fffdf8;font-weight:700;font-size:16px;cursor:pointer">이메일 로그인</button>
+        <button id="email-signup" type="button" style="display:block;margin:10px auto 0;padding:7px 12px;border:0;background:transparent;color:#315f4b;font-weight:700;font-size:14px;text-decoration:underline;cursor:pointer">이메일 회원가입</button>
       </form>
-      <div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#6f756f;font-size:12px"><span style="height:1px;background:#d8d1c2;flex:1"></span>또는<span style="height:1px;background:#d8d1c2;flex:1"></span></div>
-      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #d8d1c2;border-radius:10px;background:#faf7ef;color:#192723;font-weight:700;font-size:15px;cursor:pointer">Google 로그인</button>
-      <button id="guest-play" type="button" style="width:100%;height:50px;margin-top:12px;border:1px solid #af872f;border-radius:10px;background:#d3a949;color:#192723;font-weight:700;font-size:15px;cursor:pointer">게스트로 플레이</button>
-      <div id="auth-message" role="status" style="min-height:22px;margin-top:12px;color:#a44536;font-size:13px;line-height:1.5"></div>
-      <div style="margin-top:7px;color:#6f756f;font-size:12px">게스트 기록은 계정에 저장되지 않습니다</div>
+      <div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#758078;font-size:12px"><span style="height:1px;background:#d9ddd5;flex:1"></span>또는<span style="height:1px;background:#d9ddd5;flex:1"></span></div>
+      <button id="google-login" type="button" style="width:100%;height:50px;border:1px solid #cfd5cc;border-radius:12px;background:#fffdf8;color:#26352f;font-weight:700;font-size:15px;cursor:pointer">Google 로그인</button>
+      <button id="guest-play" type="button" style="width:100%;height:50px;margin-top:12px;border:1px solid #c69c3e;border-radius:12px;background:#e4b64f;color:#26352f;font-weight:700;font-size:15px;cursor:pointer">게스트로 플레이</button>
+      <div id="auth-message" role="status" style="min-height:22px;margin-top:12px;color:#a84b3a;font-size:13px;line-height:1.5"></div>
+      <div style="margin-top:7px;color:#758078;font-size:12px">게스트 기록은 계정에 저장되지 않습니다</div>
     `;
     attachViewportOverlay(this, panel);
 

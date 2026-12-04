@@ -1,23 +1,6 @@
 import type { Scene } from "phaser";
 
-export const GAME_FONT_FAMILY = '"Kenney Future Narrow", "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif';
-
-const GAME_TEXT_COLORS: Record<string, string> = {
-  "#25352d": "#192723",
-  "#26352f": "#192723",
-  "#172a24": "#192723",
-  "#39483d": "#31463c",
-  "#34473b": "#31463c",
-  "#4d5a52": "#4e5b53",
-  "#596c5d": "#53665b",
-  "#73786f": "#6f756f",
-  "#758078": "#6f756f",
-  "#777c73": "#74796f",
-  "#315f4b": "#286047",
-  "#345640": "#286047",
-  "#61736c": "#6f756f",
-  "#e0a28d": "#b95645",
-};
+export const GAME_FONT_FAMILY = '"Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif';
 
 export function addGameText(
   scene: Scene,
@@ -27,14 +10,10 @@ export function addGameText(
   style: Phaser.Types.GameObjects.Text.TextStyle = {},
 ) {
   const { fontSize, ...otherStyle } = style;
-  const color = typeof style.color === "string"
-    ? GAME_TEXT_COLORS[style.color.toLowerCase()] ?? style.color
-    : style.color;
   return scene.add.text(x, y, content, {
     fontFamily: GAME_FONT_FAMILY,
-    padding: { top: 4, right: 2, bottom: 4, left: 2 },
+    padding: { top: 7, right: 2, bottom: 8, left: 2 },
     ...otherStyle,
-    ...(color === undefined ? {} : { color }),
     ...(fontSize === undefined ? {} : { fontSize: typeof fontSize === "number" ? Math.round(fontSize * 1.7) : fontSize }),
   });
 }

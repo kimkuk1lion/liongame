@@ -16,20 +16,20 @@ export function openGameGuide(scene: Phaser.Scene) {
     return object;
   };
 
-  add(scene.add.rectangle(centerX, centerY, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x101a17, 0.82)
+  add(scene.add.rectangle(centerX, centerY, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x12231d, 0.78)
     .setInteractive());
   add(addUiPanel(scene, centerX, centerY, panelWidth, panelHeight, {
-    fill: 0xfaf7ef,
-    stroke: 0xd8d1c2,
-    radius: 18,
-    strokeWidth: 1,
+    fill: 0xfffdf8,
+    stroke: 0xd9ddd5,
+    radius: 28,
+    strokeWidth: 2,
   }));
 
   add(fitGameText(addGameText(scene, centerX, panelTop + 65, "게임 방법", {
-    color: "#192723", fontSize: 31, fontStyle: "bold",
+    color: "#26352f", fontSize: 31, fontStyle: "bold",
   }).setOrigin(0.5), 650, 58));
   add(fitGameText(addGameText(scene, centerX, panelTop + 112, "조작 · 점수 · 아이템 규칙", {
-    color: "#6f756f", fontSize: 15,
+    color: "#758078", fontSize: 15,
   }).setOrigin(0.5), 680, 34));
 
   const sections = [
@@ -61,14 +61,14 @@ export function openGameGuide(scene: Phaser.Scene) {
     const top = sectionTop + index * sectionHeight;
     if (index > 0) {
       const divider = scene.add.graphics();
-      divider.lineStyle(1, 0xd8d1c2, 1).lineBetween(panelLeft + 58, top - 20, panelLeft + panelWidth - 58, top - 20);
+      divider.lineStyle(1, 0xdce5dc, 1).lineBetween(panelLeft + 58, top - 20, panelLeft + panelWidth - 58, top - 20);
       add(divider);
     }
     add(fitGameText(addGameText(scene, panelLeft + 58, top, section.title, {
-      color: "#286047", fontSize: 18, fontStyle: "bold",
+      color: "#315f4b", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0, 0), 700, 34));
     add(fitGameText(addGameText(scene, panelLeft + 58, top + 36, section.body, {
-      color: "#4e5b53", fontSize: 14, lineSpacing: 4, wordWrap: { width: 700 },
+      color: "#4d5a52", fontSize: 14, lineSpacing: 4, wordWrap: { width: 700 },
     }).setOrigin(0, 0), 700, 78));
   });
 
@@ -79,7 +79,7 @@ export function openGameGuide(scene: Phaser.Scene) {
   add(addUiButton(scene, centerX, panelTop + panelHeight - 43, 190, 52, "확인", close, {
     tone: "primary",
     fontSize: 16,
-    radius: 10,
+    radius: 14,
   }));
   layer.once("destroy", () => scene.input.keyboard?.off("keydown-ESC", close));
   scene.input.keyboard?.on("keydown-ESC", close);
