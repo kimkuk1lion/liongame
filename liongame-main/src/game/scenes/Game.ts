@@ -51,6 +51,7 @@ const ITEM_ICONS: Record<GameItemType, IconKind> = {
   "stability-lens": "gear",
   "obstacle-kit": "plus",
   "phase-shot": "play",
+  magnet: "magnet",
 };
 const DEFAULT_AVATARS = ["🦁", "🐱", "🐶", "🐰"];
 
@@ -460,6 +461,9 @@ export class Game extends Scene {
       } else if (armedItem === "phase-shot") {
         title = "관통 샷 준비!";
         hint = "이번 샷은 장애물을 통과해요";
+      } else if (armedItem === "magnet") {
+        title = "자석 샷 준비!";
+        hint = args.marbles[turn]?.lion ? "가까운 상대 쪽으로 살짝 끌려가요" : "홀 근처에서 구슬을 살짝 끌어당겨요";
       } else if (args.marbles[turn]?.lion) {
         hint = "사자 구슬! 상대를 맞히면 30점";
       }
@@ -470,7 +474,10 @@ export class Game extends Scene {
     const system = new System(
       this.initialPlayerCount,
       (args) => {
-        if (args.state !== "moving") renderer.setPhaseThrough(null);
+        if (args.state !== "moving") {
+          renderer.setPhaseThrough(null);
+          renderer.setMagnetTarget(null);
+        }
         lastState = args;
         renderer.render(args);
 
@@ -597,6 +604,7 @@ export class Game extends Scene {
         if (shot.playerId === room.playerId) return;
         system.setObstacleRotations(shot.obstacleRotations);
         renderer.setPhaseThrough(shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
+        renderer.setMagnetTarget(shot.usedItem === "magnet" ? system.getMagnetTarget() : null);
         system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, shot.usedItem);
       });
       room.onSnapshot((snapshot) => {
@@ -880,13 +888,17 @@ export class Game extends Scene {
         void this.onlineRoom.sendShot(shot).then((sent) => {
           if (sent) {
             renderer.setPhaseThrough(usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
+            renderer.setMagnetTarget(usedItem === "magnet" ? system.getMagnetTarget() : null);
             if (system.launchMarble(launchX, launchY, spread, randomUnit, usedItem ?? undefined)) armedItem = null;
+            else { renderer.setMagnetTarget(null); renderer.setPhaseThrough(null); }
             refreshItemHud();
           } else this.onlineLocalShotPending = false;
         });
       } else {
         renderer.setPhaseThrough(usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
+        renderer.setMagnetTarget(usedItem === "magnet" ? system.getMagnetTarget() : null);
         if (system.launchMarble(launchX, launchY, spread, Math.random(), usedItem ?? undefined)) armedItem = null;
+        else { renderer.setMagnetTarget(null); renderer.setPhaseThrough(null); }
         refreshItemHud();
       }
     };
@@ -903,7 +915,7 @@ export class Game extends Scene {
       const usePhaseShot = system.shouldAiUsePhaseShot();
       const shot = system.chooseAiShot(this.aiDifficulty, usePhaseShot);
       if (!origin || !shot) return;
-      const usedItem = usePhaseShot ? "phase-shot" : undefined;
+      const usedItem: GameItemType | undefined = usePhaseShot ? "phase-shot" : system.shouldAiUseMagnet() ? "magnet" : undefined;
 
       computerAnimating = true;
       dragOrigin = origin;
@@ -927,6 +939,7 @@ export class Game extends Scene {
           lastPointer = null;
           hideDrag();
           renderer.setPhaseThrough(usedItem === "phase-shot" ? turn : null);
+          renderer.setMagnetTarget(usedItem === "magnet" ? system.getMagnetTarget() : null);
           system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, usedItem);
         },
       });

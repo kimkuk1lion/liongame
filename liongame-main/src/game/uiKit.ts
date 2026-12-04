@@ -58,7 +58,7 @@ export function fitText(text: Phaser.GameObjects.Text, maxWidth: number, maxHeig
 
 export type IconKind =
   | "trophy" | "friends" | "profile" | "sound" | "map" | "book" | "gear" | "home"
-  | "play" | "globe" | "back" | "close" | "check" | "lock" | "users" | "robot" | "copy" | "plus";
+  | "play" | "globe" | "back" | "close" | "check" | "lock" | "users" | "robot" | "copy" | "plus" | "magnet";
 
 /** Small vector icons drawn with Graphics so they stay crisp at any scale. */
 export function drawIcon(g: Phaser.GameObjects.Graphics, kind: IconKind, cx: number, cy: number, size: number, color: number) {
@@ -144,6 +144,17 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, kind: IconKind, cx: num
       g.lineBetween(cx - 32 * s, cy + 2 * s, cx - 8 * s, cy + 26 * s);
       g.lineBetween(cx - 8 * s, cy + 26 * s, cx + 34 * s, cy - 24 * s);
       break;
+    case "magnet": {
+      // Horseshoe magnet with light tips.
+      g.lineStyle(26 * s, color, 1);
+      g.beginPath(); g.arc(cx, cy - 2 * s, 26 * s, Math.PI, 0, true); g.strokePath();
+      g.lineBetween(cx - 26 * s, cy - 2 * s, cx - 26 * s, cy - 30 * s);
+      g.lineBetween(cx + 26 * s, cy - 2 * s, cx + 26 * s, cy - 30 * s);
+      g.fillStyle(shiftColor(color, color === PALETTE.white ? -0.25 : 0.6), 1);
+      g.fillRect(cx - 39 * s, cy - 44 * s, 26 * s, 14 * s);
+      g.fillRect(cx + 13 * s, cy - 44 * s, 26 * s, 14 * s);
+      break;
+    }
     case "lock":
       g.beginPath(); g.arc(cx, cy - 12 * s, 20 * s, Math.PI, 0); g.strokePath();
       g.lineBetween(cx - 20 * s, cy - 12 * s, cx - 20 * s, cy + 2 * s);

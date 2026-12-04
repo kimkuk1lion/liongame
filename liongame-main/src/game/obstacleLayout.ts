@@ -159,6 +159,7 @@ const ITEM_ROUTE_BANDS: Record<GameItemType, number[]> = {
   "stability-lens": [-1, 0, 1],
   "obstacle-kit": [1, 2, 3],
   "phase-shot": [2, 3, 4],
+  magnet: [0, 1, 2, 3],
 };
 
 /**

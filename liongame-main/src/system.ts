@@ -170,6 +170,25 @@ export class System {
     return chooseAiShot(this.marbles, this.turn, aiMap, useObstacles, difficulty);
   }
 
+  /** Where the magnet pulls: the next hole, or for the lion the nearest prey. */
+  magnetTargetFor(marble: Marble): { x: number; y: number } | undefined {
+    if (!marble.lion) return this.currentMap.holes[marble.hole];
+    return this.marbles
+      .filter((candidate) => candidate.alive && !candidate.lion && !candidate.inHole && candidate.id !== marble.id)
+      .sort((a, b) => Math.hypot(a.x - marble.x, a.y - marble.y) - Math.hypot(b.x - marble.x, b.y - marble.y))[0];
+  }
+
+  /** Magnet target for the current shooter, for the renderer's field ring. */
+  getMagnetTarget() {
+    const marble = this.marbles[this.turn];
+    return marble ? this.magnetTargetFor(marble) ?? null : null;
+  }
+
+  /** The AI simply uses a magnet when it holds one and isn't already using the phase shot. */
+  shouldAiUseMagnet() {
+    return Boolean(this.playerItems[this.turn]?.includes("magnet"));
+  }
+
   shouldAiUsePhaseShot() {
     if (!this.playerItems[this.turn]?.includes("phase-shot")) return false;
     const marble = this.marbles[this.turn];
@@ -216,7 +235,8 @@ export class System {
     }
 
     const marble = this.marbles[this.turn];
-    if (!marble.alive || (usedItem && (usedItem !== "phase-shot" || !this.playerItems[this.turn]?.includes(usedItem)))) return false;
+    const activeItem = usedItem === "phase-shot" || usedItem === "magnet";
+    if (!marble.alive || (usedItem && (!activeItem || !this.playerItems[this.turn]?.includes(usedItem)))) return false;
     const adjustedSpread = this.stabilityLensOwners[this.turn] ? spreadRadians * 0.5 : spreadRadians;
     if (!marble.launchFromPull(directionX, directionY, adjustedSpread, randomUnit)) return false;
     if (usedItem) {
@@ -238,7 +258,7 @@ export class System {
       const isMoving = marble.step(obstacles, () => {
         this.onSoundEffect?.("bounce");
         this.onImpact?.({ kind: "bounce", x: marble.x, y: marble.y, marbleId: marble.id });
-      }, usedItem === "phase-shot");
+      }, usedItem === "phase-shot", usedItem === "magnet" ? this.magnetTargetFor(marble) : undefined);
       this.collectItems(marble);
       if (this.checkCollision(marble)) {
         this.finishTurn();

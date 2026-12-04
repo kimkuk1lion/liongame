@@ -3,6 +3,7 @@ import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../../constants";
 import type { GameImpact, RenderArgs } from "../../system";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import type { MapObstacle, ObstacleMaterial } from "../maps";
+import { MAGNET_RADIUS } from "../Marble";
 import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { MarbleAppearance } from "../settings";
 import { DISPLAY_FONT_FAMILY, FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
@@ -27,10 +28,11 @@ const MATERIALS: Record<ObstacleMaterial | "rotating" | "installed", { fill: num
   installed: { fill: PALETTE.sun, light: 0xfff0b3, edge: PALETTE.ink },
 };
 
-const ITEM_ICONS: Record<GameItemType, "gear" | "plus" | "play"> = {
+const ITEM_ICONS: Record<GameItemType, "gear" | "plus" | "play" | "magnet"> = {
   "stability-lens": "gear",
   "obstacle-kit": "plus",
   "phase-shot": "play",
+  magnet: "magnet",
 };
 
 type ObstacleView = { body: Phaser.GameObjects.Graphics; shadow: Phaser.GameObjects.Graphics };
@@ -332,6 +334,23 @@ export class PhaserBoardRenderer implements BoardRenderer {
       view.ring.setAlpha(marble.alive ? (this.phaseThroughIndex === index ? 0.55 : 1) : 0);
       view.label.setPosition(marble.x + 17 * S, marble.y + 17 * S).setAlpha(marble.alive ? (myTurn ? 1 : 0.75) : 0);
     });
+  }
+
+  private magnetField?: Phaser.GameObjects.Container;
+
+  setMagnetTarget(point: { x: number; y: number } | null) {
+    this.magnetField?.destroy(true);
+    this.magnetField = undefined;
+    if (!point) return;
+    const { scene } = this;
+    const radius = MAGNET_RADIUS;
+    const field = scene.add.container(point.x, point.y);
+    const area = scene.add.circle(0, 0, radius, 0xe5534b, 0.1).setStrokeStyle(4, 0xe5534b, 0.55);
+    const wave = scene.add.circle(0, 0, radius).setStrokeStyle(5, 0xffffff, 0.7);
+    field.add([area, wave]);
+    this.board.addAt(field, this.board.getIndex(this.marbleLayer));
+    scene.tweens.add({ targets: wave, scale: 0.2, alpha: 0, duration: 700, repeat: -1, ease: "Quad.easeIn" });
+    this.magnetField = field;
   }
 
   setPhaseThrough(marbleIndex: number | null) {

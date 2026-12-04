@@ -21,20 +21,21 @@ export function openGameGuide(scene: Phaser.Scene) {
     { icon: "play", color: PALETTE.orange, title: "구슬 조작", body: "내 구슬을 뒤로 당겼다 놓으면 발사. 멀리 당길수록 세게 나가요. 게이지가 가운데일 때 놓으면 방향이 정확해요." },
     { icon: "map", color: PALETTE.teal, title: "홀과 점수", body: "번호 순서대로 목표 홀에 넣으면 100점. 일반 구슬끼리 부딪히면 점수 없이 목표 홀로 이동해요." },
     { icon: "profile", color: PALETTE.red, title: "사자 구슬", body: "마지막 홀을 지나면 사자 구슬로 변신! 상대를 맞히면 30점, 맞은 구슬은 탈락하고 사자는 계속 굴러가요." },
-    { icon: "gear", color: 0xa66bf0, title: "아이템", body: "안정화 렌즈: 방향 흔들림 절반\n장애물 키트: 원하는 곳에 벽 설치\n장애물 관통: 이번 샷은 벽을 통과" },
+    { icon: "gear", color: 0xa66bf0, title: "아이템", body: "안정화 렌즈: 방향 흔들림 절반\n장애물 키트: 원하는 곳에 벽 설치\n장애물 관통: 이번 샷은 벽을 통과\n자석: 홀 근처에서 구슬을 끌어당김" },
   ];
-  const sectionTop = panelTop + 210;
-  const rowHeight = 252;
-  sections.forEach((section, index) => {
-    const top = sectionTop + index * rowHeight;
+  // Rows stack by their real text height so a longer section (items) never runs into the button.
+  let top = panelTop + 200;
+  sections.forEach((section) => {
     const badge = scene.add.graphics();
     badge.fillStyle(section.color, 1).fillCircle(left + 54, top + 58, 54).lineStyle(5, PALETTE.ink, 0.92).strokeCircle(left + 54, top + 58, 54);
     drawIcon(badge, section.icon, left + 54, top + 58, 58, section.color === PALETTE.sun ? PALETTE.ink : PALETTE.white);
     layer.add(badge);
     layer.add(addText(scene, left + 140, top + 26, section.title, { size: TYPE.title, originX: 0, originY: 0.5 }));
-    layer.add(fitText(addText(scene, left + 140, top + 62, section.body, {
+    const body = fitText(addText(scene, left + 140, top + 62, section.body, {
       size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0, originY: 0, align: "left", wrap: 700,
-    }), 710, 180));
+    }), 710, 230);
+    layer.add(body);
+    top += Math.max(150, 62 + body.displayHeight + 34);
   });
 
   const close = () => {

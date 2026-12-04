@@ -28,6 +28,8 @@ export interface BoardRenderer {
   updateObstacleRotations(obstacles: readonly MapObstacle[]): void;
   /** Marks the marble that is phasing through obstacles this shot. */
   setPhaseThrough(marbleIndex: number | null): void;
+  /** Show the magnet's pull area around its target while a magnet shot rolls (null hides it). */
+  setMagnetTarget(point: { x: number; y: number } | null): void;
   showAim(aim: AimPreview): void;
   hideAim(): void;
   /** Burst effect where the lion swallowed a marble (board coordinates). */

@@ -4,6 +4,8 @@ import type { MapObstacle } from "./maps";
 const RADIUS = (25 / 2) * GAME_SCALE;
 const FRICTION = 0.975;
 const STOP_SPEED = 0.15 * GAME_SCALE;
+export const MAGNET_RADIUS = 90 * GAME_SCALE;
+const MAGNET_STRENGTH = 0.07 * GAME_SCALE;
 const MAX_SPEED = 24 * GAME_SCALE;
 const SPEED_PER_PULL_DISTANCE = 0.08 * GAME_SCALE;
 
@@ -41,10 +43,16 @@ export class Marble {
     return true;
   }
 
-  step(obstacles: readonly MapObstacle[] = [], onBounce?: (type: "wall" | "obstacle") => void, phaseThroughObstacles = false) {
+  step(
+    obstacles: readonly MapObstacle[] = [],
+    onBounce?: (type: "wall" | "obstacle") => void,
+    phaseThroughObstacles = false,
+    magnetTarget?: { x: number; y: number },
+  ) {
     if (!this.alive || this.inHole) {
       return false;
     }
+    if (magnetTarget) this.applyMagnet(magnetTarget);
 
     this.x += this.velocityX;
     this.y += this.velocityY;
@@ -62,6 +70,17 @@ export class Marble {
       return false;
     }
     return true;
+  }
+
+  /** Magnet item: a gentle pull toward the target once the marble is close. Not a guaranteed hole-in. */
+  private applyMagnet(target: { x: number; y: number }) {
+    const dx = target.x - this.x;
+    const dy = target.y - this.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 1 || distance > MAGNET_RADIUS) return;
+    const pull = MAGNET_STRENGTH * (1 - distance / MAGNET_RADIUS);
+    this.velocityX += (dx / distance) * pull;
+    this.velocityY += (dy / distance) * pull;
   }
 
   private bounceAtWalls() {
