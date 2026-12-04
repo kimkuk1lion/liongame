@@ -15,9 +15,12 @@ export const UI_COLORS = {
 export type UiButtonTone = "primary" | "secondary" | "quiet" | "danger";
 
 function uiTextScale(scene: Scene) {
-  const measuredScale = Math.min(scene.scale.displayScale.x, scene.scale.displayScale.y);
-  const displayScale = Number.isFinite(measuredScale) && measuredScale > 0 ? measuredScale : 0.42;
-  return Math.max(1, Math.min(2, 0.84 / displayScale));
+  // Phaser's displayScale is the inverse of the canvas' on-screen scale.
+  const measuredScale = Math.max(scene.scale.displayScale.x, scene.scale.displayScale.y);
+  const canvasScale = Number.isFinite(measuredScale) && measuredScale > 0
+    ? 1 / measuredScale
+    : 0.42;
+  return Math.max(1, Math.min(2.5, 0.84 / canvasScale));
 }
 
 /** Keep HTML dialogs at normal CSS size instead of shrinking them with the game canvas. */

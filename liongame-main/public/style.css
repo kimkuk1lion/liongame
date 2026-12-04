@@ -27,3 +27,31 @@ body {
 #game-container canvas {
   display: block;
 }
+
+/* Keep the tall game comfortable to read on desktop landscape displays.
+   The extra page height is intentional so the game keeps its full aspect ratio. */
+@media (orientation: landscape) and (min-width: 700px) {
+  html,
+  body {
+    min-height: 100%;
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  #game-container {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  #game-container canvas {
+    width: min(640px, 62vw) !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    flex: 0 0 auto;
+  }
+}
