@@ -6,6 +6,22 @@
   font-display: block;
 }
 
+:root {
+  --lg-ink: #3d2314;
+  --lg-ink-soft: #7a5236;
+  --lg-paper: #fffdf6;
+  --lg-cream: #fff8e7;
+  --lg-cream-shade: #e9cf9f;
+  --lg-orange: #ff8a1f;
+  --lg-orange-shade: #c65a06;
+  --lg-teal: #22b8aa;
+  --lg-teal-shade: #137a71;
+  --lg-sun: #ffc83d;
+  --lg-sun-shade: #d69410;
+  --lg-red: #b02f37;
+  --lg-font: "Gowun Dodum", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+}
+
 html,
 body {
   width: 100%;
@@ -13,17 +29,229 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: #eaf2ee;
-  font-family: "Gowun Dodum", "Trebuchet MS", "Malgun Gothic", sans-serif;
+  background: linear-gradient(180deg, #ffe7a6 0%, #ffe7a6 50%, #e58f3c 50%, #e58f3c 100%);
+  font-family: var(--lg-font);
+  color: var(--lg-ink);
 }
 
 #game-container {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background-color: #eaf2ee;
+  background: transparent;
 }
 
 #game-container canvas {
   display: block;
+}
+
+/* ---- HTML dialogs (login, room form) share the in-canvas clay style ---- */
+
+.lg-card {
+  box-sizing: border-box;
+  width: min(440px, 92vw);
+  max-height: 94dvh;
+  overflow-y: auto;
+  padding: 26px 26px 20px;
+  border: 3px solid var(--lg-ink);
+  border-radius: 26px;
+  background: var(--lg-paper);
+  box-shadow: 0 7px 0 var(--lg-cream-shade), 0 7px 0 3px var(--lg-ink), 0 18px 40px rgba(61, 35, 20, 0.28);
+  color: var(--lg-ink);
+  font-family: var(--lg-font);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.lg-card h2 {
+  margin: 0 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.lg-card .lg-sub {
+  margin: 0 0 18px;
+  color: var(--lg-ink-soft);
+  font-size: 15px;
+}
+
+.lg-card form {
+  margin: 0;
+  text-align: left;
+}
+
+.lg-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lg-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 52px;
+  margin: 0 0 12px;
+  padding: 0 16px;
+  border: 3px solid var(--lg-ink);
+  border-radius: 14px;
+  background: var(--lg-cream);
+  color: var(--lg-ink);
+  font: inherit;
+  font-size: 17px;
+}
+
+.lg-input::placeholder {
+  color: #a98a6c;
+}
+
+.lg-input:focus-visible {
+  outline: 4px solid var(--lg-sun);
+  outline-offset: 2px;
+}
+
+.lg-btn {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 54px;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border: 3px solid var(--lg-ink);
+  border-radius: 16px;
+  background: var(--lg-cream);
+  box-shadow: 0 6px 0 var(--lg-cream-shade), 0 6px 0 3px var(--lg-ink);
+  color: var(--lg-ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out, filter 120ms ease-out;
+}
+
+.lg-btn:hover {
+  filter: brightness(1.06);
+}
+
+.lg-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--lg-cream-shade), 0 2px 0 3px var(--lg-ink);
+}
+
+.lg-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.lg-btn:focus-visible {
+  outline: 4px solid var(--lg-sun);
+  outline-offset: 4px;
+}
+
+.lg-btn-primary {
+  background: var(--lg-orange);
+  box-shadow: 0 6px 0 var(--lg-orange-shade), 0 6px 0 3px var(--lg-ink);
+  color: #fff;
+}
+
+.lg-btn-primary:active {
+  box-shadow: 0 2px 0 var(--lg-orange-shade), 0 2px 0 3px var(--lg-ink);
+}
+
+.lg-btn-secondary {
+  background: var(--lg-teal);
+  box-shadow: 0 6px 0 var(--lg-teal-shade), 0 6px 0 3px var(--lg-ink);
+  color: #fff;
+}
+
+.lg-btn-secondary:active {
+  box-shadow: 0 2px 0 var(--lg-teal-shade), 0 2px 0 3px var(--lg-ink);
+}
+
+.lg-btn-gold {
+  background: var(--lg-sun);
+  box-shadow: 0 6px 0 var(--lg-sun-shade), 0 6px 0 3px var(--lg-ink);
+}
+
+.lg-btn-gold:active {
+  box-shadow: 0 2px 0 var(--lg-sun-shade), 0 2px 0 3px var(--lg-ink);
+}
+
+.lg-link {
+  display: block;
+  margin: -4px auto 4px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--lg-teal-shade);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.lg-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 16px;
+  color: var(--lg-ink-soft);
+  font-size: 14px;
+}
+
+.lg-divider::before,
+.lg-divider::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lg-cream-shade);
+}
+
+.lg-row {
+  display: flex;
+  gap: 12px;
+}
+
+.lg-row .lg-btn {
+  flex: 1;
+}
+
+.lg-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lg-check input {
+  width: 26px;
+  height: 26px;
+  accent-color: var(--lg-orange);
+}
+
+.lg-message {
+  min-height: 22px;
+  margin: 2px 0 10px;
+  color: var(--lg-red);
+  font-size: 15px;
+  text-align: center;
+}
+
+.lg-note {
+  margin: 4px 0 0;
+  color: var(--lg-ink-soft);
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-btn {
+    transition: none;
+  }
 }
