@@ -1,5 +1,6 @@
 import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
 import { addGameText, fitGameText } from "./uiText";
+import { addUiButton, addUiPanel } from "./uiKit";
 
 /** Opens the compact rules and controls overlay used from the lobby and match. */
 export function openGameGuide(scene: Phaser.Scene) {
@@ -17,16 +18,18 @@ export function openGameGuide(scene: Phaser.Scene) {
 
   add(scene.add.rectangle(centerX, centerY, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x12231d, 0.78)
     .setInteractive());
-  const panel = scene.add.graphics();
-  panel.fillStyle(0xf8faf5, 1).fillRoundedRect(panelLeft, panelTop, panelWidth, panelHeight, 28);
-  panel.lineStyle(2, 0xd5e2d9, 1).strokeRoundedRect(panelLeft, panelTop, panelWidth, panelHeight, 28);
-  add(panel);
+  add(addUiPanel(scene, centerX, centerY, panelWidth, panelHeight, {
+    fill: 0xfffdf8,
+    stroke: 0xd9ddd5,
+    radius: 28,
+    strokeWidth: 2,
+  }));
 
   add(fitGameText(addGameText(scene, centerX, panelTop + 65, "게임 방법", {
-    color: "#24443b", fontSize: 31, fontStyle: "bold",
+    color: "#26352f", fontSize: 31, fontStyle: "bold",
   }).setOrigin(0.5), 650, 58));
   add(fitGameText(addGameText(scene, centerX, panelTop + 112, "조작 · 점수 · 아이템 규칙", {
-    color: "#73786f", fontSize: 15,
+    color: "#758078", fontSize: 15,
   }).setOrigin(0.5), 680, 34));
 
   const sections = [
@@ -62,26 +65,22 @@ export function openGameGuide(scene: Phaser.Scene) {
       add(divider);
     }
     add(fitGameText(addGameText(scene, panelLeft + 58, top, section.title, {
-      color: "#315b46", fontSize: 18, fontStyle: "bold",
+      color: "#315f4b", fontSize: 18, fontStyle: "bold",
     }).setOrigin(0, 0), 700, 34));
     add(fitGameText(addGameText(scene, panelLeft + 58, top + 36, section.body, {
-      color: "#43534a", fontSize: 14, lineSpacing: 4, wordWrap: { width: 700 },
+      color: "#4d5a52", fontSize: 14, lineSpacing: 4, wordWrap: { width: 700 },
     }).setOrigin(0, 0), 700, 78));
   });
-
-  const closeButton = scene.add.rectangle(centerX, panelTop + panelHeight - 43, 190, 52, 0x345640, 1)
-    .setStrokeStyle(1, 0x24443b, 0.2)
-    .setInteractive({ useHandCursor: true });
-  add(closeButton);
-  add(addGameText(scene, centerX, panelTop + panelHeight - 43, "확인", {
-    color: "#ffffff", fontSize: 16, fontStyle: "bold",
-  }).setOrigin(0.5));
 
   const close = () => {
     layer.destroy(true);
     scene.input.keyboard?.off("keydown-ESC", close);
   };
-  closeButton.on("pointerdown", close);
+  add(addUiButton(scene, centerX, panelTop + panelHeight - 43, 190, 52, "확인", close, {
+    tone: "primary",
+    fontSize: 16,
+    radius: 14,
+  }));
   layer.once("destroy", () => scene.input.keyboard?.off("keydown-ESC", close));
   scene.input.keyboard?.on("keydown-ESC", close);
   return layer;
