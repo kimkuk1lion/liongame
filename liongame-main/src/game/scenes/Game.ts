@@ -1,25 +1,32 @@
 import { Scene } from "phaser";
-import {
-  GAME_BOTTOM_MARGIN,
-  GAME_HEIGHT,
-  GAME_SCALE,
-  GAME_TOP_MARGIN,
-  GAME_WIDTH,
-  GAME_WINDOW_HEIGHT,
-  GAME_WINDOW_WIDTH,
-} from "../../constants";
-import { clearSavedProgress, System } from "../../system";
+import { GAME_TOP_MARGIN, GAME_WIDTH, GAME_WINDOW_WIDTH } from "../../constants";
+import { clearSavedProgress, System, type RenderArgs } from "../../system";
 import type { AiDifficulty } from "../ai";
 import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
-import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
+import { marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
-import { addGameText, fitGameText } from "../uiText";
 import { openGameGuide } from "../gameGuide";
-import { addUiActionButton, addUiButton, addUiPanel, UI_COLORS } from "../uiKit";
+import {
+  addButton,
+  addPanel,
+  addScrim,
+  addSlider,
+  addText,
+  ClayToggle,
+  drawIcon,
+  drawSavannaBackdrop,
+  fitText,
+  type ClayButton,
+  type ClayPanel,
+  type IconKind,
+} from "../uiKit";
+import { PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, TYPE, hex, shiftColor } from "../theme";
+import { PhaserBoardRenderer } from "../render/PhaserBoardRenderer";
+import type { AimQuality, BoardRenderer } from "../render/BoardRenderer";
 
 type GameLaunchData = {
   initialMapIndex?: number;
@@ -34,6 +41,27 @@ type GameLaunchData = {
   computerPlayerIds?: number[];
   aiDifficulty?: AiDifficulty;
   marbleAppearances?: MarbleAppearance[];
+};
+
+const CX = GAME_WINDOW_WIDTH / 2;
+const RAIL_LEFT_X = 102;
+const RAIL_RIGHT_X = GAME_WINDOW_WIDTH - 102;
+const ITEM_ICONS: Record<GameItemType, IconKind> = {
+  "stability-lens": "gear",
+  "obstacle-kit": "plus",
+  "phase-shot": "play",
+};
+const DEFAULT_AVATARS = ["🦁", "🐱", "🐶", "🐰"];
+
+type Scorecard = {
+  container: Phaser.GameObjects.Container;
+  panel: ClayPanel;
+  name: Phaser.GameObjects.Text;
+  score: Phaser.GameObjects.Text;
+  chip: Phaser.GameObjects.Graphics;
+  chipText: Phaser.GameObjects.Text;
+  width: number;
+  height: number;
 };
 
 export class Game extends Scene {
@@ -113,27 +141,10 @@ export class Game extends Scene {
 
   preload() {
     this.load.setPath("assets");
-    this.load.image("marble_red", "marble_red.png");
-    this.load.image("marble_green", "marble_green.png");
     this.load.image("kenney-hole", "kenney/hole.png");
-    this.load.image("kenney-ball-blue", "kenney/ball_blue.png");
-    this.load.image("kenney-ball-red", "kenney/ball_red.png");
-    this.load.image("kenney-block", "kenney/block_narrow.png");
-    this.load.image("kenney-block-small", "kenney/block_small.png");
-    this.load.image("kenney-block-square", "kenney/block_square.png");
-    this.load.image("kenney-block-large", "kenney/block_large.png");
-    this.load.image("kenney-corner-square", "kenney/block_corner.png");
-    this.load.image("kenney-corner-large", "kenney/block_corner_large.png");
-    this.load.image("kenney-rotate-narrow", "kenney/block_rotate_narrow.png");
-    this.load.image("kenney-rotate-large", "kenney/block_rotate_large.png");
     this.load.image("game-background-grass", "kenney/background_grass.png");
     this.load.image("game-background-stone", "kenney/background_stone.png");
     this.load.image("game-background-sandstone", "kenney/background_sandstone.png");
-    this.load.image("game-ui-panel", "kenney/button_neutral.png");
-    this.load.image("game-ui-green", "kenney/button_green.png");
-    this.load.image("game-ui-blue", "kenney/button_blue.png");
-    this.load.image("game-ui-red", "kenney/button_red.png");
-    this.load.image("game-ui-yellow", "kenney/button_yellow.png");
     this.marbleAppearances.forEach((appearance) => {
       if (appearance.kind !== "custom") return;
       const key = `uploaded-marble-${marbleAppearanceTextureId(appearance)}`;
@@ -151,6 +162,15 @@ export class Game extends Scene {
     });
   }
 
+  private playerName(index: number) {
+    const profile = this.onlinePlayerProfiles[index];
+    if (this.onlineRoom && profile) {
+      return profile.name === "플레이어" ? `플레이어 ${index + 1}` : profile.name.slice(0, 10);
+    }
+    if (this.computerPlayerIds.length === 0) return `플레이어 ${index + 1}`;
+    return index === 0 ? "나" : `컴퓨터 ${this.computerPlayerIds.indexOf(index) + 1}`;
+  }
+
   create() {
     this.devEndQKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     this.devEndWKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.W);
@@ -158,187 +178,195 @@ export class Game extends Scene {
     startBackgroundMusic();
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0xf0f1e9).setOrigin(0);
-    this.add.rectangle(0, 0, GAME_WINDOW_WIDTH, GAME_TOP_MARGIN - 8, 0xfaf9f3).setOrigin(0);
-    const ambient = this.add.graphics();
-    ambient.lineStyle(2, 0xd9ddd5, 1).lineBetween(64, GAME_TOP_MARGIN - 8, GAME_WINDOW_WIDTH - 64, GAME_TOP_MARGIN - 8);
-    this.add.rectangle(boardX - 12, boardY - 12, GAME_WIDTH + 24, GAME_HEIGHT + 24, 0x9bb3a6, 0.28)
-      .setOrigin(0);
-    this.add.nineslice(boardX + GAME_WIDTH / 2, boardY + GAME_HEIGHT / 2, "game-ui-panel", undefined,
-      GAME_WIDTH + 20, GAME_HEIGHT + 20, 18, 18, 18, 18).setTint(0xf0f6f1);
-    this.createMarbleTextures();
-    const board = this.add.container(boardX, boardY);
-    const background = this.add
-      .tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, "game-background-grass")
-      .setOrigin(0)
-      .setDepth(-100);
-    const terrain = this.add.graphics().setDepth(-50);
-    const descriptionText = addGameText(this, 16, 14, "", {
-      color: "#25352d",
-      fontSize: 17,
-      fontStyle: "bold",
-      backgroundColor: "#f8f7f2",
-      padding: { x: 12, y: 7 },
-    }).setDepth(100);
-    const addPanel = (x: number, y: number, width: number, height: number) => addUiPanel(this, x, y, width, height, {
-      fill: UI_COLORS.paper,
-      stroke: UI_COLORS.line,
-      radius: 16,
-    });
-    const sideX = GAME_WINDOW_WIDTH - 80;
-    const scorecardWidth = this.initialPlayerCount === 4 ? 210 : this.initialPlayerCount === 3 ? 230 : 250;
-    const scorecardHeight = 72;
-    const scorecardGap = 12;
-    const scorecardStartX = (GAME_WINDOW_WIDTH - (this.initialPlayerCount * scorecardWidth + (this.initialPlayerCount - 1) * scorecardGap)) / 2;
-    const scorecardY = 74;
-    const scorecardBackgrounds: Phaser.GameObjects.Shape[] = [];
-    const scorecardNames: Phaser.GameObjects.Text[] = [];
-    const scorecardScores: Phaser.GameObjects.Text[] = [];
-    const scorecardStatuses: Phaser.GameObjects.Text[] = [];
-    for (let i = 0; i < this.initialPlayerCount; i += 1) {
-      const left = scorecardStartX + i * (scorecardWidth + scorecardGap);
-      scorecardBackgrounds.push(addUiPanel(this, left + scorecardWidth / 2, scorecardY,
-        scorecardWidth, scorecardHeight, {
-          fill: UI_COLORS.paper,
-          stroke: UI_COLORS.line,
-          radius: 16,
-        }).setDepth(5));
+    drawSavannaBackdrop(this, { sun: false });
+    const renderer: BoardRenderer = new PhaserBoardRenderer(this, boardX, boardY, this.marbleAppearances);
+
+    /* ---------------------------------------------------------- scorecards */
+    const playerCount = this.initialPlayerCount;
+    const cardGap = 14;
+    const cardWidth = Math.min(330, (GAME_WINDOW_WIDTH - 40 - (playerCount - 1) * cardGap) / playerCount);
+    const cardHeight = 136;
+    const cardY = 82;
+    const cardsLeft = (GAME_WINDOW_WIDTH - (playerCount * cardWidth + (playerCount - 1) * cardGap)) / 2;
+    const scorecards: Scorecard[] = [];
+    for (let i = 0; i < playerCount; i += 1) {
+      const cx = cardsLeft + i * (cardWidth + cardGap) + cardWidth / 2;
+      const container = this.add.container(cx, cardY).setDepth(20);
+      const color = PLAYER_COLORS[i % PLAYER_COLORS.length];
+      const panel = addPanel(this, 0, 0, cardWidth, cardHeight, { fill: color, shade: PLAYER_COLOR_SHADES[i % PLAYER_COLOR_SHADES.length], radius: 32, depth: 9 });
+      container.add(panel);
       const boxBackgroundImage = this.playerBoxBackgroundImages[i];
       if (boxBackgroundImage) {
         const sourceKey = playerBoxBackgroundTextureKey(i, boxBackgroundImage);
         if (this.textures.exists(sourceKey)) {
-          const backgroundTexture = this.createRoundedPlayerBoxBackground(sourceKey, i, scorecardWidth, scorecardHeight);
-          this.add.image(left + scorecardWidth / 2, scorecardY, backgroundTexture)
-            .setDisplaySize(scorecardWidth, scorecardHeight)
-            .setAlpha(0.84)
-            .setDepth(5.5);
+          const texture = this.createRoundedPlayerBoxBackground(sourceKey, i, cardWidth - 10, cardHeight - 19);
+          container.add(this.add.image(0, -4.5, texture).setDisplaySize(cardWidth - 10, cardHeight - 19).setAlpha(0.8));
         }
       }
-      const profile = this.onlinePlayerProfiles[i];
-      const profileImageKey = this.playerBoxImages[i]
-        ? playerBoxImageTextureKey(i, this.playerBoxImages[i]!)
-        : "";
-      this.add.circle(left + 32, scorecardY, 23, 0xffffff, 0.92)
-        .setStrokeStyle(2, 0xffffff, 0.9)
-        .setDepth(6);
-      if (this.playerBoxImages[i] && this.textures.exists(profileImageKey)) {
-        const profileImage = this.add.image(left + 32, scorecardY, profileImageKey)
-          .setDisplaySize(40, 40)
-          .setDepth(7);
-        const avatarMaskShape = this.make.graphics({
-          x: left + 12,
-          y: scorecardY - 20,
-        }, false);
-        avatarMaskShape.fillStyle(0xffffff).fillCircle(20, 20, 20);
-        profileImage.setMask(avatarMaskShape.createGeometryMask());
+      const avatarX = -cardWidth / 2 + 54;
+      container.add(this.add.circle(avatarX, -4, 38, PALETTE.white).setStrokeStyle(5, PALETTE.ink, 0.92));
+      const imageKey = this.playerBoxImages[i] ? playerBoxImageTextureKey(i, this.playerBoxImages[i]!) : "";
+      if (this.playerBoxImages[i] && this.textures.exists(imageKey)) {
+        container.add(this.add.image(avatarX, -4, this.createCircleAvatar(imageKey, i)).setDisplaySize(70, 70));
       } else {
-        const defaultAvatars = ["🦁", "🐱", "🐶", "🐰"];
-        addGameText(this, left + 32, scorecardY, profile?.avatar ?? defaultAvatars[i], {
-          fontSize: 29,
-        }).setOrigin(0.5).setDepth(7);
+        container.add(addText(this, avatarX, -4, this.onlinePlayerProfiles[i]?.avatar ?? DEFAULT_AVATARS[i], { size: 44, bold: false }));
       }
-      const aiNumber = this.computerPlayerIds.indexOf(i) + 1;
-      const playerName = this.onlineRoom && this.onlinePlayerProfiles[i]
-        ? `${this.onlinePlayerProfiles[i].avatar} ${this.onlinePlayerProfiles[i].name === "플레이어" ? `플레이어 ${i + 1}` : this.onlinePlayerProfiles[i].name.slice(0, 10)}`
-        : this.computerPlayerIds.length === 0
-        ? `플레이어 ${i + 1}`
-        : i === 0 ? "나" : `컴퓨터 ${aiNumber}`;
-      scorecardNames.push(fitGameText(addGameText(this, left + 60, scorecardY - 17, playerName, {
-        color: "#39483d", fontSize: 13, fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 126, 25));
-      scorecardScores.push(fitGameText(addGameText(this, left + 60, scorecardY + 17, "0점", {
-        color: "#25352d", fontSize: 23, fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(6), scorecardWidth - 74, 34));
-      scorecardStatuses.push(fitGameText(addGameText(this, left + scorecardWidth - 10, scorecardY - 17, "대기", {
-        color: "#73786f", fontSize: 12, fontStyle: "bold",
-      }).setOrigin(1, 0.5).setDepth(6), 48, 25));
+      const textLeft = avatarX + 50;
+      const textWidth = cardWidth / 2 - textLeft - 10;
+      const name = fitText(addText(this, textLeft, -32, this.playerName(i), {
+        size: 30, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 7, originX: 0,
+      }), textWidth);
+      const score = fitText(addText(this, textLeft, 18, "0점", {
+        size: 46, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0,
+      }), textWidth);
+      const chip = this.add.graphics();
+      const chipText = addText(this, cardWidth / 2 - 56, cardHeight / 2 - 6, "", { size: 26 });
+      container.add([name, score, chip, chipText]);
+      scorecards.push({ container, panel, name, score, chip, chipText, width: cardWidth, height: cardHeight });
     }
-    const turnMarker = this.add.graphics().setDepth(3);
-    const targetHoleMarker = this.add.graphics().setDepth(2);
-    const pullLine = this.add
-      .line(0, 0, 0, 0, 0, 0, 0x7897b2, 0.82)
-      .setVisible(false)
-      .setDepth(4);
-    pullLine.setLineWidth(8, 2);
-    const launchLine = this.add
-      .line(0, 0, 0, 0, 0, 0, 0x84a281, 0.9)
-      .setVisible(false)
-      .setDepth(4);
-    launchLine.setLineWidth(8, 2);
-    const aimFan = this.add.graphics().setVisible(false).setDepth(2.5);
-    const timingMeter = this.add.container(GAME_WINDOW_WIDTH / 2, GAME_TOP_MARGIN - 32);
-    const timingBack = addPanel(0, 0, 314, 54);
-    const timingTrack = this.add.rectangle(0, 0, 280, 14, 0xe0e3db);
-    const timingSweetSpot = this.add.rectangle(0, 0, 32, 24, 0x345640, 1);
-    const timingNeedle = this.add.circle(-140, 0, 10, 0x345640).setStrokeStyle(2, 0xffffff);
-    const timingCaption = addGameText(this, 0, -30, "타이밍", {
-      color: "#39483d",
-      fontSize: 15,
-      fontStyle: "bold",
-      padding: { x: 8, y: 4 },
-    }).setOrigin(0.5);
-    timingMeter.add([timingBack, timingTrack, timingSweetSpot, timingNeedle, timingCaption]);
-    timingMeter.setVisible(false);
-    const gameOverOverlay = this.add.container(0, 0).setDepth(200).setVisible(false);
-    gameOverOverlay.add([
-      this.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x1c241f, 0.46),
-      addPanel(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, 650, 570),
-      fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 205, "한 판 끝!", {
-        color: "#25352d", fontSize: 38, fontStyle: "bold",
-      }).setOrigin(0.5), 560, 60),
-    ]);
-    const disconnectOverlay = this.add.container(0, 0).setDepth(300).setVisible(false);
-    const disconnectMessage = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, "", {
-      color: "#25352d", fontSize: 22, fontStyle: "bold", align: "center", lineSpacing: 12,
-      wordWrap: { width: 540 },
-    }).setOrigin(0.5), 530, 158);
-    disconnectOverlay.add([
-      this.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x1c241f, 0.46),
-      addPanel(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, 588, 216),
-      disconnectMessage,
-    ]);
-    const gameOverSummary = fitGameText(addGameText(this, GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2 - 148, "마지막 구슬만 남았습니다.", {
-      color: "#73786f", fontSize: 19, align: "center", lineSpacing: 8, wordWrap: { width: 560 },
-    }).setOrigin(0.5), 560, 44);
-    gameOverOverlay.add(gameOverSummary);
-    const gameOverMarbleImages: Phaser.GameObjects.Image[] = [];
-    const gameOverMarbleShellImages: Phaser.GameObjects.Image[] = [];
-    const gameOverMarbleNumbers: Phaser.GameObjects.Text[] = [];
-    const gameOverScoreTexts: Phaser.GameObjects.Text[] = [];
-    const gameOverCenterY = GAME_WINDOW_HEIGHT / 2;
-    for (let i = 0; i < this.initialPlayerCount; i += 1) {
-      const x = GAME_WINDOW_WIDTH / 2 + (i - (this.initialPlayerCount - 1) / 2) * 145;
-      const y = gameOverCenterY - 76;
-      const shell = this.add.image(x, y, i % 2 === 0 ? "kenney-ball-blue" : "kenney-ball-red")
-        .setDisplaySize(50, 50);
-      const image = this.add.image(x, y, marbleTextureKey(i, this.marbleAppearances[i], false)).setDisplaySize(40, 40);
-      const number = addGameText(this, x, y - 1, `${i + 1}`, {
-        color: "#ffffff", fontSize: 17, fontStyle: "bold", stroke: "#17313b", strokeThickness: 4,
-      }).setOrigin(0.5);
-      const score = fitGameText(addGameText(this, x, gameOverCenterY - 38, "0점", {
-        color: "#25352d", fontSize: 20, fontStyle: "bold",
-      }).setOrigin(0.5), 120, 30);
-      gameOverMarbleShellImages.push(shell);
-      gameOverMarbleImages.push(image);
-      gameOverMarbleNumbers.push(number);
-      gameOverScoreTexts.push(score);
-    }
-    gameOverOverlay.add([...gameOverMarbleShellImages, ...gameOverMarbleImages, ...gameOverMarbleNumbers, ...gameOverScoreTexts]);
-    const marbleImages: Phaser.GameObjects.Image[] = [];
-    const marbleShellImages: Phaser.GameObjects.Image[] = [];
-    const marbleShadows: Phaser.GameObjects.Ellipse[] = [];
-    const holeImages: Phaser.GameObjects.Image[] = [];
-    const obstacleImages: Phaser.GameObjects.Image[] = [];
-    const obstacleShadowImages: Phaser.GameObjects.Image[] = [];
-    const marbleLabelTexts: Phaser.GameObjects.Text[] = [];
-    const installedObstacleImages: Phaser.GameObjects.Image[] = [];
-    let renderedObstacleSignature = "";
-    const pickupVisuals = new Map<string, { base: Phaser.GameObjects.Arc; icon: Phaser.GameObjects.Text; label: Phaser.GameObjects.Text }>();
-    let renderedInstalledObstacleCount = 0;
-    let phaseThroughMarbleIndex: number | null = null;
-    let renderedMapIndex = -1;
+    const setChip = (card: Scorecard, label: string, fill: number, textColor: number) => {
+      card.chip.clear();
+      card.chipText.setText(label).setVisible(label !== "");
+      if (!label) return;
+      card.chipText.setColor(hex(textColor));
+      const w = Math.max(92, card.chipText.width + 26);
+      const x = card.width / 2 - 56;
+      const y = card.height / 2 - 6;
+      card.chip.fillStyle(fill, 1).fillRoundedRect(x - w / 2, y - 22, w, 44, 22)
+        .lineStyle(4, PALETTE.ink, 0.92).strokeRoundedRect(x - w / 2, y - 22, w, 44, 22);
+    };
 
-    board.add([background, terrain, pullLine, launchLine, aimFan, descriptionText, targetHoleMarker, turnMarker]);
+    /* ------------------------------------------------------- timing meter */
+    const meterHalf = 220;
+    const timingMeter = this.add.container(CX, boardY + 92).setDepth(40).setVisible(false);
+    const timingBack = addPanel(this, 0, 0, 580, 150, { fill: PALETTE.paper, radius: 40, depth: 8 });
+    const timingTrack = this.add.graphics();
+    timingTrack.fillStyle(PALETTE.red, 1).fillRoundedRect(-meterHalf, 14, meterHalf * 2, 30, 15);
+    timingTrack.fillStyle(PALETTE.sun, 1).fillRect(-meterHalf * 0.62, 14, meterHalf * 1.24, 30);
+    timingTrack.fillStyle(0x4ee08f, 1).fillRect(-meterHalf * 0.32, 14, meterHalf * 0.64, 30);
+    timingTrack.lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(-meterHalf, 14, meterHalf * 2, 30, 15);
+    const timingNeedle = this.add.triangle(0, 4, 0, 0, 30, 0, 15, 26, PALETTE.white).setStrokeStyle(4, PALETTE.ink, 0.95);
+    const timingCaption = addText(this, 0, -34, "타이밍", { size: TYPE.label });
+    timingMeter.add([timingBack, timingTrack, timingNeedle, timingCaption]);
+
+    /* --------------------------------------------------------- left rail */
+    addText(this, RAIL_LEFT_X, 290, "아이템", { size: TYPE.label, stroke: PALETTE.cream, strokeWidth: 8 }).setDepth(20);
+    const itemRows = new Map<GameItemType, { panel: ClayPanel; icon: Phaser.GameObjects.Graphics; name: Phaser.GameObjects.Text; container: Phaser.GameObjects.Container }>();
+    (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type, index) => {
+      const detail = GAME_ITEM_DETAILS[type];
+      const y = 430 + index * 230;
+      const container = this.add.container(RAIL_LEFT_X, y).setDepth(20);
+      const panel = addPanel(this, 0, 0, 160, 160, { fill: detail.color, shade: shiftColor(detail.color, -0.35), radius: 40, depth: 10 });
+      const icon = this.add.graphics();
+      const name = fitText(addText(this, 0, 104, detail.name, { size: 28, stroke: PALETTE.cream, strokeWidth: 7 }), 196);
+      container.add([panel, icon, name]);
+      container.setSize(160, 170).setInteractive({ useHandCursor: type !== "stability-lens" });
+      container.on("pointerup", () => {
+        if (type === "stability-lens" || !canUseCurrentTurn() || uiBlocked()) return;
+        if (!system.getCurrentItems().includes(type)) return;
+        playSoundEffect("ui");
+        if (type === "obstacle-kit") {
+          placementMode = !placementMode;
+          armedItem = null;
+          renderer.showPlacement(null, false);
+        } else {
+          armedItem = armedItem === type ? null : type;
+          placementMode = false;
+          renderer.showPlacement(null, false);
+        }
+        refreshItemHud();
+      });
+      itemRows.set(type, { panel, icon, name, container });
+    });
+
+    /* -------------------------------------------------------- right rail */
+    let guideLayer: Phaser.GameObjects.Container | null = null;
+    addButton(this, RAIL_RIGHT_X, 300, 160, 160, "메뉴", () => openMenu(), {
+      tone: "neutral", layout: "stack", icon: "gear", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
+    }).setDepth(20);
+    addButton(this, RAIL_RIGHT_X, 500, 160, 160, "방법", () => { guideLayer = openGameGuide(this); }, {
+      tone: "neutral", layout: "stack", icon: "book", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
+    }).setDepth(20);
+    addPanel(this, RAIL_RIGHT_X, 760, 170, 230, { fill: PALETTE.paper, radius: 36 }).setDepth(20);
+    const infoMapLabel = addText(this, RAIL_RIGHT_X, 690, this.onlineRoom ? "온라인" : this.computerPlayerIds.length > 0 ? "컴퓨터 대전" : "함께 플레이", {
+      size: 24, bold: false, color: PALETTE.inkSoft,
+    }).setDepth(21);
+    fitText(infoMapLabel, 150);
+    const infoMapName = addText(this, RAIL_RIGHT_X, 746, "", { size: TYPE.title }).setDepth(21);
+    const infoObstacles = addText(this, RAIL_RIGHT_X, 806, "", { size: 26, bold: false, color: PALETTE.inkSoft }).setDepth(21);
+
+    /* -------------------------------------------------------- status bar */
+    const statusY = 1748;
+    addPanel(this, CX, statusY, 1010, 128, { fill: PALETTE.paper, radius: 56, depth: 9 }).setDepth(20);
+    const statusDot = this.add.circle(108, statusY - 5, 40, PLAYER_COLORS[0]).setStrokeStyle(5, PALETTE.ink, 0.92).setDepth(21);
+    const statusDotText = addText(this, 108, statusY - 5, "1", { size: TYPE.label, color: PALETTE.white }).setDepth(22);
+    const statusTitle = addText(this, 170, statusY - 26, "", { size: 44, originX: 0 }).setDepth(21);
+    const statusHint = addText(this, 170, statusY + 22, "", { size: 30, bold: false, color: PALETTE.inkSoft, originX: 0 }).setDepth(21);
+
+    /* ---------------------------------------------------- game over modal */
+    const gameOverOverlay = this.add.container(0, 0).setDepth(200).setVisible(false);
+    gameOverOverlay.add(addScrim(this, 0.6));
+    let gameOverPanel = addPanel(this, CX, 905, 920, 1420, { fill: PALETTE.paper, radius: 60 });
+    gameOverOverlay.add(gameOverPanel);
+    const gameOverTitle = addText(this, CX, 330, "경기 종료!", { size: TYPE.h1 * 1.2, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 16, shadow: true });
+    gameOverOverlay.add(gameOverTitle);
+    const gameOverSummary = addText(this, CX, 430, "", { size: TYPE.body, bold: false, color: PALETTE.inkSoft });
+    gameOverOverlay.add(gameOverSummary);
+    const gameOverRows = this.add.container(0, 0);
+    gameOverOverlay.add(gameOverRows);
+    const hostOnly = Boolean(this.onlineRoom && !this.onlineRoom.isHost);
+    const gameOverNote = addText(this, CX, 1090, hostOnly ? "다음 판은 방장이 정해요" : "", { size: TYPE.small, bold: false, color: PALETTE.inkSoft });
+    gameOverOverlay.add(gameOverNote);
+
+    const disconnectOverlay = this.add.container(0, 0).setDepth(300).setVisible(false);
+    const disconnectMessage = addText(this, CX, 900, "", { size: TYPE.body, wrap: 760, lineSpacing: 16 });
+    disconnectOverlay.add([addScrim(this, 0.6), addPanel(this, CX, 900, 880, 440, { fill: PALETTE.paper, radius: 56 }), disconnectMessage]);
+
+    /* ----------------------------------------------------------- menu */
+    const menuLayer = this.add.container(0, 0).setDepth(400).setVisible(false);
+    menuLayer.add(addScrim(this, 0.6));
+    menuLayer.add(addPanel(this, CX, 900, 900, 1300, { fill: PALETTE.paper, radius: 60 }));
+    menuLayer.add(addText(this, CX, 340, "메뉴", { size: TYPE.h1, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
+    const addMenuSound = (y: number, label: string, enabledKey: "bgmEnabled" | "sfxEnabled", volumeKey: "bgmVolume" | "sfxVolume") => {
+      menuLayer.add(addText(this, CX - 360, y, label, { size: TYPE.title, originX: 0 }));
+      const percent = addText(this, CX + 380, y + 110, `${soundSettings[volumeKey]}%`, { size: TYPE.label, originX: 1 });
+      const slider = addSlider(this, CX - 60, y + 110, 560, soundSettings[volumeKey], (value) => {
+        soundSettings[volumeKey] = value;
+        saveSoundSettings(soundSettings);
+        percent.setText(`${value}%`);
+        if (volumeKey === "bgmVolume") updateBackgroundMusic();
+      }, { enabled: () => soundSettings[enabledKey] });
+      const toggle = new ClayToggle(this, CX + 300, y, soundSettings[enabledKey], (value) => {
+        soundSettings[enabledKey] = value;
+        saveSoundSettings(soundSettings);
+        slider.redraw();
+        if (enabledKey === "bgmEnabled") updateBackgroundMusic();
+        playSoundEffect("ui");
+      });
+      menuLayer.add([percent, slider.container, toggle]);
+    };
+    addMenuSound(480, "배경음악", "bgmEnabled", "bgmVolume");
+    addMenuSound(740, "효과음", "sfxEnabled", "sfxVolume");
+    const leaveToLobby = () => {
+      system.stop();
+      if (this.onlineRoom) {
+        const room = this.onlineRoom;
+        if (room.isHost) void room.close(); else void room.leave();
+        this.onlineRoom = null;
+      }
+      this.scene.start("Lobby");
+    };
+    menuLayer.add(addButton(this, CX, 1080, 760, 130, "게임 방법", () => { guideLayer = openGameGuide(this); }, {
+      tone: "gold", icon: "book", iconSize: 52, size: TYPE.title, sound: () => playSoundEffect("ui"),
+    }));
+    menuLayer.add(addButton(this, CX, 1240, 760, 130, "로비로 나가기", leaveToLobby, {
+      tone: "danger", icon: "home", iconSize: 52, size: TYPE.title, sound: () => playSoundEffect("ui"),
+    }));
+    menuLayer.add(addButton(this, CX, 1420, 760, 160, "계속하기", () => menuLayer.setVisible(false), {
+      tone: "primary", icon: "play", iconSize: 60, size: TYPE.h2, sound: () => playSoundEffect("ui"),
+    }));
+    const openMenu = () => menuLayer.setVisible(true);
+    const uiBlocked = () => menuLayer.visible || Boolean(guideLayer?.active);
 
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
@@ -348,125 +376,80 @@ export class Game extends Scene {
     let armedItem: GameItemType | null = null;
     let placementMode = false;
     let refreshItemHud: () => void = () => {};
-    const placementPreview = this.add.graphics().setDepth(4).setVisible(false);
-    board.add(placementPreview);
+    let lastState: RenderArgs | null = null;
+
+    const buildGameOverRows = (args: RenderArgs) => {
+      gameOverRows.removeAll(true);
+      layoutGameOver(args.marbles.length);
+      const ranking = args.marbles
+        .map((marble, index) => ({ marble, index }))
+        .sort((a, b) => Number(b.marble.alive) - Number(a.marble.alive) || b.marble.score - a.marble.score);
+      ranking.forEach(({ marble, index }, rank) => {
+        const y = 560 + rank * 140;
+        const winner = rank === 0;
+        const row = addPanel(this, CX, y, 780, 124, {
+          fill: winner ? PALETTE.sand : PALETTE.cream, shade: winner ? PALETTE.sunShade : PALETTE.creamShade, radius: 40, outlineWidth: winner ? 7 : 5,
+        });
+        const rankText = addText(this, CX - 330, y - 5, `${rank + 1}`, { size: TYPE.h2, color: winner ? PALETTE.orange : PALETTE.inkSoft });
+        const ring = this.add.image(CX - 240, y - 5, `marble-ring-${index % PLAYER_COLORS.length}`).setDisplaySize(92, 92);
+        const art = this.add.image(CX - 240, y - 5, marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
+          .setDisplaySize(72, 72).setAlpha(marble.alive ? 1 : 0.5);
+        const name = fitText(addText(this, CX - 170, y - 5, this.playerName(index), { size: TYPE.title, originX: 0 }), 330);
+        const score = addText(this, CX + 360, y - 5, `${marble.score}점`, { size: TYPE.h2, originX: 1 });
+        gameOverRows.add([row, rankText, ring, art, name, score]);
+        if (winner && !this.manuallyEnded) {
+          const crown = this.add.graphics();
+          crown.fillStyle(PALETTE.sun, 1).fillPoints([
+            { x: CX - 272, y: y - 50 }, { x: CX - 262, y: y - 82 }, { x: CX - 248, y: y - 62 },
+            { x: CX - 240, y: y - 90 }, { x: CX - 232, y: y - 62 }, { x: CX - 218, y: y - 82 }, { x: CX - 208, y: y - 50 },
+          ], true).lineStyle(4, PALETTE.ink, 0.92).strokePoints([
+            { x: CX - 272, y: y - 50 }, { x: CX - 262, y: y - 82 }, { x: CX - 248, y: y - 62 },
+            { x: CX - 240, y: y - 90 }, { x: CX - 232, y: y - 62 }, { x: CX - 218, y: y - 82 }, { x: CX - 208, y: y - 50 },
+          ], true);
+          gameOverRows.add(crown);
+        }
+      });
+    };
+
+    const updateStatus = () => {
+      if (!lastState) return;
+      const args = lastState;
+      const turn = args.turn;
+      const color = PLAYER_COLORS[turn % PLAYER_COLORS.length];
+      statusDot.setFillStyle(color);
+      statusDotText.setText(`${turn + 1}`);
+      const isComputerTurn = this.computerPlayerIds.includes(turn);
+      const isRemoteTurn = Boolean(this.onlineRoom && this.onlinePlayerIds[turn] !== this.onlineRoom.playerId);
+      let title = `${this.playerName(turn)} 차례`;
+      let hint = "구슬을 뒤로 당겼다 놓아 발사!";
+      if (args.state === "game_over") {
+        title = "경기 종료";
+        hint = "결과를 확인하세요";
+      } else if (args.state === "moving") {
+        hint = "구슬이 굴러가는 중…";
+      } else if (isComputerTurn) {
+        hint = "컴퓨터가 샷을 고르는 중…";
+      } else if (isRemoteTurn) {
+        hint = "상대가 쏘기를 기다리는 중…";
+      } else if (placementMode) {
+        title = "장애물 설치";
+        hint = "판 위 초록색 자리를 눌러 설치 (ESC 취소)";
+      } else if (armedItem === "phase-shot") {
+        title = "관통 샷 준비!";
+        hint = "이번 샷은 장애물을 통과해요";
+      } else if (args.marbles[turn]?.lion) {
+        hint = "사자 구슬! 상대를 맞히면 30점";
+      }
+      fitText(statusTitle.setText(title), 830);
+      fitText(statusHint.setText(hint), 830);
+    };
+
     const system = new System(
       this.initialPlayerCount,
       (args) => {
-        if (args.state !== "moving") phaseThroughMarbleIndex = null;
-        if (marbleImages.length === 0) {
-          args.marbles.forEach((marble) => {
-            marbleShadows.push(this.add.ellipse(0, 0, 31 * GAME_SCALE, 13 * GAME_SCALE, 0x07100d, 0.42).setDepth(0.4));
-            marbleShellImages.push(this.add.image(0, 0, marble.id % 2 === 0 ? "kenney-ball-blue" : "kenney-ball-red")
-              .setDisplaySize(42 * GAME_SCALE, 42 * GAME_SCALE).setDepth(0.7));
-            marbleImages.push(this.add.image(0, 0, marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
-              .setDisplaySize(34 * GAME_SCALE, 34 * GAME_SCALE).setDepth(1));
-            marbleLabelTexts.push(
-              addGameText(this, 0, 0, "", {
-                  color: "#ffffff",
-                  fontSize: 16,
-                  fontStyle: "bold",
-                  stroke: "#17313b",
-                  strokeThickness: 4,
-                })
-                .setDepth(2),
-            );
-          });
-          args.holes.forEach((hole) => {
-            holeImages.push(this.add.image(hole.x, hole.y, "kenney-hole").setDisplaySize(68 * GAME_SCALE, 68 * GAME_SCALE));
-          });
-          board.add([...holeImages, ...marbleShadows, ...marbleShellImages, ...marbleImages, ...marbleLabelTexts]);
-        }
-
-        if (pickupVisuals.size === 0) {
-          args.itemPickups.forEach((pickup) => {
-            const detail = GAME_ITEM_DETAILS[pickup.type];
-            const base = this.add.circle(pickup.x, pickup.y, 24 * GAME_SCALE, detail.color, 0.94)
-              .setStrokeStyle(3 * GAME_SCALE, 0xffffff, 0.92)
-              .setDepth(-20);
-            const icon = addGameText(this, pickup.x, pickup.y - 1, detail.icon, {
-              color: "#ffffff", fontSize: 27, fontStyle: "bold", stroke: "#26332e", strokeThickness: 3,
-            }).setOrigin(0.5).setDepth(-19);
-            const label = addGameText(this, pickup.x, pickup.y + 32 * GAME_SCALE, detail.name, {
-              color: "#ffffff", fontSize: 11, fontStyle: "bold", backgroundColor: "#243b31",
-              padding: { x: 5, y: 3 },
-            }).setOrigin(0.5).setDepth(-18);
-            pickupVisuals.set(pickup.id, { base, icon, label });
-            board.add([base, icon, label]);
-          });
-        }
-        args.itemPickups.forEach((pickup) => {
-          const visuals = pickupVisuals.get(pickup.id);
-          if (visuals) [visuals.base, visuals.icon, visuals.label].forEach((object) => object.setVisible(!pickup.collected));
-        });
-
-        if (args.installedObstacles.length > renderedInstalledObstacleCount) {
-          args.installedObstacles.slice(renderedInstalledObstacleCount).forEach((obstacle) => {
-            const horizontal = obstacle.width >= obstacle.height;
-            const displayWidth = horizontal ? obstacle.height : obstacle.width;
-            const displayHeight = horizontal ? obstacle.width : obstacle.height;
-            const rotation = horizontal ? Math.PI / 2 : 0;
-            const shadow = this.add.image(obstacle.x + 3, obstacle.y + 5, "kenney-block")
-              .setDisplaySize(displayWidth, displayHeight)
-              .setRotation(rotation)
-              .setTint(OBSTACLE_SHADOW_TINT)
-              .setAlpha(0.42)
-              .setDepth(-40);
-            const image = this.add.image(obstacle.x, obstacle.y, "kenney-block")
-              .setDisplaySize(displayWidth, displayHeight)
-              .setRotation(rotation)
-              .setTint(OBSTACLE_TINT)
-              .setDepth(-39);
-            installedObstacleImages.push(image);
-            board.add([shadow, image]);
-          });
-          renderedInstalledObstacleCount = args.installedObstacles.length;
-        }
-
-        const obstacleSignature = args.map.obstacles.map((obstacle) => `${obstacle.id}:${obstacle.x.toFixed(1)}:${obstacle.y.toFixed(1)}:${obstacle.width.toFixed(1)}:${obstacle.height.toFixed(1)}:${obstacle.kind}`).join("|");
-        if (renderedMapIndex !== args.mapIndex || renderedObstacleSignature !== obstacleSignature) {
-          background.setTexture(args.map.obstacleMaterial === "moss" ? "game-background-grass"
-            : args.map.obstacleMaterial === "stone" ? "game-background-stone" : "game-background-sandstone");
-          terrain.clear();
-          terrain.fillStyle(args.map.backgroundColor, 0.08).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-          obstacleImages.splice(0).forEach((image) => image.destroy());
-          obstacleShadowImages.splice(0).forEach((image) => image.destroy());
-          if (args.obstaclesEnabled) {
-            args.map.obstacles.forEach((obstacle) => {
-              const texture = obstacleTextureKey(obstacle.kind, obstacle.variant);
-              const shadow = this.add.image(obstacle.x + 3, obstacle.y + 5, texture)
-                .setDisplaySize(obstacle.width, obstacle.height)
-                .setRotation(obstacle.rotation ?? 0)
-                .setTint(OBSTACLE_SHADOW_TINT)
-                .setAlpha(0.42)
-                .setDepth(-41);
-              const block = this.add.image(obstacle.x, obstacle.y, texture)
-                .setDisplaySize(obstacle.width, obstacle.height)
-                .setRotation(obstacle.rotation ?? 0)
-                .setTint(OBSTACLE_TINT)
-                .setDepth(-40);
-              obstacleShadowImages.push(shadow);
-              obstacleImages.push(block);
-            });
-          }
-          board.add([...obstacleShadowImages, ...obstacleImages]);
-          terrain.fillStyle(0xffffff, 0.018).fillEllipse(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH * 0.84, GAME_HEIGHT * 0.72);
-          terrain.lineStyle(2, 0x263b31, 0.75);
-          terrain.strokeRoundedRect(8, 8, GAME_WIDTH - 16, GAME_HEIGHT - 16, 12);
-          terrain.lineStyle(1, 0xe0e3cd, 0.32);
-          terrain.strokeRoundedRect(16, 16, GAME_WIDTH - 32, GAME_HEIGHT - 32, 9);
-          terrain.lineStyle(1, 0xf1edcf, 0.1);
-          terrain.strokeEllipse(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH * 0.58, GAME_HEIGHT * 0.44);
-          args.holes.forEach((hole, i) => {
-            holeImages[i].setPosition(hole.x, hole.y);
-          });
-          renderedMapIndex = args.mapIndex;
-          renderedObstacleSignature = obstacleSignature;
-        }
-        args.map.obstacles.forEach((obstacle, index) => {
-          obstacleImages[index]?.setRotation(obstacle.rotation ?? 0);
-          obstacleShadowImages[index]?.setRotation(obstacle.rotation ?? 0);
-        });
+        if (args.state !== "moving") renderer.setPhaseThrough(null);
+        lastState = args;
+        renderer.render(args);
 
         if (this.onlineRoom && this.onlineLocalShotPending && previousState === "moving" && args.state !== "moving") {
           this.onlineLocalShotPending = false;
@@ -483,15 +466,10 @@ export class Game extends Scene {
             }
           }
         }
+        if (args.state === "game_over" && previousState !== "game_over") buildGameOverRows(args);
         previousState = args.state;
 
-        const stateLabel = args.state === "wait_move" ? "구슬을 끌어당겨 보세요"
-          : args.state === "moving" ? "구슬 이동 중" : "게임 종료";
         const isComputerTurn = this.computerPlayerIds.includes(args.turn);
-        const aiLabel = this.computerPlayerIds.length > 0 && isComputerTurn && args.state === "wait_move"
-          ? `컴퓨터 ${this.computerPlayerIds.indexOf(args.turn) + 1} 차례 · 샷을 고르는 중`
-          : stateLabel;
-        descriptionText.setText(`${args.map.name}  ·  ${aiLabel}${args.obstaclesEnabled ? "" : "  ·  방해물 없음"}`);
         if (this.computerPlayerIds.length > 0 && isComputerTurn && args.state === "wait_move") {
           if (this.aiTurnScheduled !== args.turn) {
             this.aiTurnScheduled = args.turn;
@@ -500,60 +478,28 @@ export class Game extends Scene {
         } else {
           this.aiTurnScheduled = null;
         }
+
+        fitText(infoMapName.setText(args.map.name), 150);
+        fitText(infoObstacles.setText(args.obstaclesEnabled ? "방해물 ON" : "방해물 OFF"), 150);
+
         args.marbles.forEach((marble, i) => {
+          const card = scorecards[i];
+          if (!card) return;
           const active = i === args.turn && args.state !== "game_over";
-          const card = scorecardBackgrounds[i];
-          card.setScale(active ? 1.035 : 1).setAlpha(marble.alive ? (active ? 1 : 0.86) : 0.48);
-          const textColor = "#26352f";
-          card.setFillStyle(active ? 0xeaf2df : UI_COLORS.paper, 1)
-            .setStrokeStyle(active ? 4 : 2, active ? UI_COLORS.gold : UI_COLORS.line, 1);
-          scorecardNames[i].setColor(textColor).setAlpha(marble.alive ? 1 : 0.6);
-          fitGameText(scorecardScores[i].setColor(textColor).setText(`${marble.score}점`), scorecardWidth - 74, 34)
-            .setAlpha(marble.alive ? 1 : 0.55);
-          scorecardStatuses[i]
-            .setText(!marble.alive ? "탈락" : active && isComputerTurn ? "AI 차례" : active ? "차례" : marble.lion ? "사자" : "대기")
-            .setColor(textColor)
-            .setAlpha(marble.alive ? 1 : 0.68);
-          fitGameText(scorecardStatuses[i], 48, 25);
+          card.container.setScale(active ? 1.06 : 1).setAlpha(marble.alive ? (active ? 1 : 0.88) : 0.45);
+          card.container.setDepth(active ? 22 : 20);
+          card.panel.setOutline(active ? PALETTE.sun : PALETTE.ink, active ? 9 : 5);
+          fitText(card.score.setText(`${marble.score}점`), card.width / 2 - (-card.width / 2 + 104) - 10);
+          if (!marble.alive) setChip(card, "탈락", 0x9b8b78, PALETTE.white);
+          else if (active) setChip(card, isComputerTurn ? "AI" : "차례", PALETTE.sun, PALETTE.ink);
+          else if (marble.lion) setChip(card, "사자", PALETTE.orange, PALETTE.white);
+          else setChip(card, "", 0, 0);
         });
-        gameOverSummary.setText(this.manuallyEnded ? "게임 종료" : "마지막 구슬만 남았습니다.");
-        args.marbles.forEach((marble, i) => {
-          gameOverMarbleImages[i]
-            .setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion))
-            .setAlpha(marble.alive ? 1 : 0.48);
-          gameOverMarbleNumbers[i].setAlpha(marble.alive ? 1 : 0.7);
-          fitGameText(gameOverScoreTexts[i].setText(`${marble.score}점`), 120, 30);
-        });
+        gameOverSummary.setText(this.manuallyEnded ? "경기를 중간에 끝냈어요" : "마지막까지 남은 구슬이 승리!");
         gameOverOverlay.setVisible(args.state === "game_over");
-        holeImages.forEach((hole) => hole.setAlpha(0.42));
-        targetHoleMarker.clear();
-        turnMarker.clear();
-        args.marbles.forEach((marble, i) => {
-          const myTurn = i === args.turn;
-          if (myTurn) {
-            const targetHole = !marble.lion ? holeImages[marble.hole] : undefined;
-            if (targetHole) {
-              targetHole.setAlpha(1);
-              targetHoleMarker.lineStyle(4 * GAME_SCALE, 0xffd24a, 0.96);
-              targetHoleMarker.strokeCircle(targetHole.x, targetHole.y, 44 * GAME_SCALE);
-            }
-            turnMarker.lineStyle(4 * GAME_SCALE, 0xffd24a, 0.95);
-            turnMarker.strokeCircle(marble.x, marble.y, 24 * GAME_SCALE);
-          }
-
-          const image = marbleImages[i];
-          marbleShadows[i].setPosition(marble.x + 2 * GAME_SCALE, marble.y + 9 * GAME_SCALE).setAlpha(marble.alive ? 0.48 : 0);
-          marbleShellImages[i].setPosition(marble.x, marble.y).setAlpha(marble.alive ? 1 : 0);
-          image.setPosition(marble.x, marble.y);
-          image.setTexture(marbleTextureKey(marble.id, this.marbleAppearances[marble.id], marble.lion));
-          image.setAlpha(marble.alive ? (phaseThroughMarbleIndex === i ? 0.58 : 1) : 0);
-
-          const label = marbleLabelTexts[i];
-          label.setPosition(marble.x - 6, marble.y - 8);
-          label.setText(`${marble.id + 1}`);
-          label.setAlpha(marble.alive ? (myTurn ? 1 : 0.3) : 0);
-        });
+        if (args.state === "game_over") menuLayer.setVisible(false);
         refreshItemHud();
+        updateStatus();
         resolvePlayerForfeit();
       },
       {
@@ -564,12 +510,7 @@ export class Game extends Scene {
         persistProgress: !this.onlineRoom && this.computerPlayerIds.length === 0,
         onSoundEffect: playSoundEffect,
         obstacleSeed: this.obstacleSeed,
-        onObstacleRotation: (obstacles) => {
-          obstacles.forEach((obstacle, index) => {
-            obstacleImages[index]?.setRotation(obstacle.rotation ?? 0);
-            obstacleShadowImages[index]?.setRotation(obstacle.rotation ?? 0);
-          });
-        },
+        onObstacleRotation: (obstacles) => renderer.updateObstacleRotations(obstacles),
       },
     );
     const advanceObstacleRotation = (_time: number, delta: number) => {
@@ -618,7 +559,7 @@ export class Game extends Scene {
         if (this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== shot.playerId) return;
         if (shot.playerId === room.playerId) return;
         system.setObstacleRotations(shot.obstacleRotations);
-        phaseThroughMarbleIndex = shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
+        renderer.setPhaseThrough(shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
         system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, shot.usedItem);
       });
       room.onSnapshot((snapshot) => {
@@ -704,7 +645,6 @@ export class Game extends Scene {
     });
     const restartWithScoreChoice = (keepScores: boolean) => {
       if (this.onlineRoom && !this.onlineRoom.isHost) return;
-      playSoundEffect("ui");
       const scores = keepScores ? system.getScores() : undefined;
       if (this.onlineRoom) {
         const info = { initialMapIndex: this.initialMapIndex, initialScores: scores, obstacleSeed: randomObstacleSeed() };
@@ -724,202 +664,36 @@ export class Game extends Scene {
         });
       }
     };
-    const addGameOverButton = (y: number, title: string, subtitle: string, action: () => void) => {
-      const button = addUiActionButton(this, GAME_WINDOW_WIDTH / 2, y, 530, 76, title, subtitle, action, {
-        tone: title === "새 게임" ? "secondary" : "primary",
-        radius: 16,
-      });
-      gameOverOverlay.add(button);
+    const gameOverButtons: ClayButton[] = [
+      addButton(this, CX, 1210, 780, 160, "점수 이어서 다음 판", () => restartWithScoreChoice(true), {
+        tone: "primary", size: TYPE.h2, icon: "play", iconSize: 60, disabled: hostOnly, sound: () => playSoundEffect("ui"),
+      }),
+      addButton(this, CX, 1365, 780, 120, "새 게임 · 점수 초기화", () => restartWithScoreChoice(false), {
+        tone: "neutral", size: TYPE.label, disabled: hostOnly, sound: () => playSoundEffect("ui"),
+      }),
+      addButton(this, CX, 1500, 780, 120, "로비로 나가기", leaveToLobby, {
+        tone: "neutral", size: TYPE.label, icon: "home", iconSize: 44, sound: () => playSoundEffect("ui"),
+      }),
+    ];
+    gameOverOverlay.add(gameOverButtons);
+
+    // Fit the modal to the number of ranking rows so 2-player results don't leave a hole.
+    const layoutGameOver = (rowCount: number) => {
+      const rowsEnd = 560 + (rowCount - 1) * 140 + 62;
+      const firstButtonY = rowsEnd + (hostOnly ? 150 : 110);
+      const buttonYs = [firstButtonY, firstButtonY + 155, firstButtonY + 290];
+      const top = 195;
+      const bottom = buttonYs[2] + 60 + 60;
+      const dy = Math.round((1420 - (bottom - top)) / 2);
+      gameOverPanel.destroy();
+      gameOverPanel = addPanel(this, CX, (top + bottom) / 2 + dy, 920, bottom - top, { fill: PALETTE.paper, radius: 60 });
+      gameOverOverlay.addAt(gameOverPanel, 1);
+      gameOverTitle.setY(330 + dy);
+      gameOverSummary.setY(430 + dy);
+      gameOverRows.setY(dy);
+      gameOverNote.setY(rowsEnd + 50 + dy);
+      gameOverButtons.forEach((button, index) => button.setY(buttonYs[index] + dy));
     };
-    addGameOverButton(
-      GAME_WINDOW_HEIGHT / 2 + 65,
-      "점수 이어가기",
-      "다음 판에 이어서",
-      () => restartWithScoreChoice(true),
-    );
-    addGameOverButton(
-      GAME_WINDOW_HEIGHT / 2 + 145,
-      "새 게임",
-      "점수 초기화",
-      () => restartWithScoreChoice(false),
-    );
-    addGameOverButton(
-      GAME_WINDOW_HEIGHT / 2 + 225,
-      "로비로 나가기",
-      "경기 마치기",
-      () => {
-        playSoundEffect("ui");
-        system.stop();
-        const room = this.onlineRoom;
-        if (room) {
-          if (room.isHost) void room.close(); else void room.leave();
-          this.onlineRoom = null;
-        }
-        this.scene.start("Lobby");
-      },
-    );
-    addPanel(sideX, 800, 148, 370);
-    addGameText(this, sideX - 80, 610, "소리", {
-      color: "#39483d", fontSize: 17, fontStyle: "bold",
-    });
-
-    const createSoundToggle = (
-      y: number,
-      label: string,
-      setting: "bgmEnabled" | "sfxEnabled",
-    ) => {
-      const buttonBackground = this.add.graphics();
-      const button = addGameText(this, sideX, y, "", {
-          color: "#ffffff",
-          fontSize: 14,
-          fontStyle: "bold",
-        })
-        .setOrigin(0.5)
-        .setPadding(12, 7)
-        .setInteractive({ useHandCursor: true });
-      const update = () => {
-        const enabled = soundSettings[setting];
-        button.setText(`${label}  ${enabled ? "켜짐 ●" : "꺼짐 ○"}`);
-        buttonBackground.clear();
-        buttonBackground.fillStyle(enabled ? 0x345640 : 0x899188, 1)
-          .fillRoundedRect(sideX - 66, y - 16, 132, 32, 8);
-      };
-      button.on("pointerdown", () => {
-        soundSettings[setting] = !soundSettings[setting];
-        saveSoundSettings(soundSettings);
-        update();
-        if (setting === "bgmEnabled") updateBackgroundMusic();
-        playSoundEffect("ui");
-      });
-      update();
-    };
-
-    createSoundToggle(655, "BGM", "bgmEnabled");
-    createSoundToggle(705, "효과음", "sfxEnabled");
-
-    const createVolumeSlider = (y: number, label: string, setting: "bgmVolume" | "sfxVolume") => {
-      const centerX = sideX;
-      const width = 124;
-      const left = centerX - width / 2;
-      const valueLabel = addGameText(this, centerX, y - 18, "", {
-        color: "#73786f",
-        fontSize: 13,
-      }).setOrigin(0.5);
-      const track = this.add.rectangle(centerX, y + 12, width, 8, 0xd8d8cf);
-      const fill = this.add.rectangle(left, y + 12, 0, 8, 0x345640).setOrigin(0, 0.5);
-      const knob = this.add.circle(left, y + 12, 8, 0x345640).setStrokeStyle(2, 0xffffff);
-      const hitArea = this.add.rectangle(centerX, y + 12, width, 36, 0xffffff, 0.001)
-        .setInteractive({ useHandCursor: true });
-      const update = () => {
-        const volume = soundSettings[setting];
-        valueLabel.setText(`${label}: ${volume}%`);
-        fill.width = width * volume / 100;
-        knob.setX(left + width * volume / 100);
-      };
-      let dragging = false;
-      const setVolume = (pointer: Phaser.Input.Pointer) => {
-        soundSettings[setting] = Math.round(Math.max(0, Math.min(1, (pointer.x - left) / width)) * 100);
-        saveSoundSettings(soundSettings);
-        update();
-        if (setting === "bgmVolume") updateBackgroundMusic();
-      };
-      const onMove = (pointer: Phaser.Input.Pointer) => {
-        if (dragging) setVolume(pointer);
-      };
-      const onUp = () => { dragging = false; };
-      hitArea.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-        dragging = true;
-        setVolume(pointer);
-        playSoundEffect("ui");
-      });
-      this.input.on("pointermove", onMove);
-      this.input.on("pointerup", onUp);
-      this.input.on("pointerupoutside", onUp);
-      this.events.once("shutdown", () => {
-        this.input.off("pointermove", onMove);
-        this.input.off("pointerup", onUp);
-        this.input.off("pointerupoutside", onUp);
-      });
-      track.setAlpha(0.9);
-      update();
-    };
-
-    createVolumeSlider(770, "BGM", "bgmVolume");
-    createVolumeSlider(840, "효과음", "sfxVolume");
-
-    addUiButton(this, sideX, 926, 144, 46, "로비로 나가기", () => {
-        playSoundEffect("ui");
-        system.stop();
-        if (this.onlineRoom) {
-          const room = this.onlineRoom;
-          if (room.isHost) void room.close(); else void room.leave();
-          this.onlineRoom = null;
-        }
-        this.scene.start("Lobby");
-      }, { tone: "primary", fontSize: 14, radius: 12, paddingX: 8 });
-
-    addPanel(sideX, 548, 148, 48);
-    addUiButton(this, sideX, 548, 144, 42, "게임 방법", () => {
-      playSoundEffect("ui");
-      openGameGuide(this);
-    }, { tone: "quiet", fontSize: 13, radius: 11, paddingX: 6 });
-
-    addPanel(sideX, 390, 148, 200);
-    addGameText(this, sideX, 310, "보유 아이템", {
-      color: "#39483d", fontSize: 18, fontStyle: "bold",
-    }).setOrigin(0.5);
-    const itemHint = addGameText(this, sideX, 337, "현재 차례 플레이어", {
-      color: "#73786f", fontSize: 10, align: "center", wordWrap: { width: 138 },
-    }).setOrigin(0.5);
-    const emptyItemsText = addGameText(this, sideX, 405, "보유 아이템 없음", {
-      color: "#73786f", fontSize: 12, align: "center",
-    }).setOrigin(0.5);
-    const itemRows = new Map<GameItemType, {
-      background: Phaser.GameObjects.Shape;
-      icon: Phaser.GameObjects.Text;
-      name: Phaser.GameObjects.Text;
-      status: Phaser.GameObjects.Text;
-      hitArea: Phaser.GameObjects.Rectangle;
-    }>();
-    const itemRowY: Record<GameItemType, number> = {
-      "stability-lens": 363,
-      "obstacle-kit": 411,
-      "phase-shot": 459,
-    };
-    (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type) => {
-      const detail = GAME_ITEM_DETAILS[type];
-      const y = itemRowY[type];
-      const background = addUiPanel(this, sideX, y, 132, 42, {
-        fill: UI_COLORS.paper, stroke: UI_COLORS.line, radius: 12, strokeWidth: 1,
-      });
-      const icon = addGameText(this, sideX - 48, y, detail.icon, {
-        color: `#${detail.color.toString(16).padStart(6, "0")}`, fontSize: 20, fontStyle: "bold",
-      }).setOrigin(0.5);
-      const name = fitGameText(addGameText(this, sideX + 4, y - 7, detail.name, {
-        color: "#25352d", fontSize: 11, fontStyle: "bold",
-      }).setOrigin(0, 0.5), 88, 20);
-      const status = fitGameText(addGameText(this, sideX + 4, y + 10, "보유 중", {
-        color: "#73786f", fontSize: 9, align: "left",
-      }).setOrigin(0, 0.5), 88, 16);
-      const hitArea = this.add.rectangle(sideX, y, 132, 42, 0xffffff, 0.001)
-        .setInteractive({ useHandCursor: type !== "stability-lens" });
-      hitArea.on("pointerdown", () => {
-        if (type === "stability-lens" || !canUseCurrentTurn()) return;
-        if (!system.getCurrentItems().includes(type)) return;
-        playSoundEffect("ui");
-        if (type === "obstacle-kit") {
-          placementMode = !placementMode;
-          armedItem = null;
-          placementPreview.clear().setVisible(false);
-        } else {
-          armedItem = armedItem === type ? null : type;
-          placementMode = false;
-          placementPreview.clear().setVisible(false);
-        }
-        refreshItemHud();
-      });
-      itemRows.set(type, { background, icon, name, status, hitArea });
-    });
 
     const canUseCurrentTurn = () => {
       const snapshot = system.getOnlineSnapshot();
@@ -930,7 +704,7 @@ export class Game extends Scene {
     const cancelItemPlacement = () => {
       if (!placementMode) return;
       placementMode = false;
-      placementPreview.clear().setVisible(false);
+      renderer.showPlacement(null, false);
       refreshItemHud();
     };
     this.input.keyboard?.on("keydown-ESC", cancelItemPlacement);
@@ -939,54 +713,24 @@ export class Game extends Scene {
       const items = system.getCurrentItems();
       const activeTurn = canUseCurrentTurn();
       const hasLens = system.hasCurrentStabilityLens();
-      const lensRow = itemRows.get("stability-lens")!;
-      lensRow.status.setText("방향 편차 절반 · 지속");
-      lensRow.status.setColor(hasLens ? "#267c59" : "#73786f");
-      lensRow.background.setFillStyle(hasLens ? 0xeaf2df : UI_COLORS.paper, 1);
-      lensRow.background.setVisible(hasLens);
-      lensRow.icon.setVisible(hasLens);
-      lensRow.name.setVisible(hasLens);
-      lensRow.status.setVisible(hasLens);
-      lensRow.hitArea.setVisible(hasLens);
-      let visibleItems = hasLens ? 1 : 0;
-      ( ["obstacle-kit", "phase-shot"] as const).forEach((type) => {
+      (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type) => {
         const row = itemRows.get(type)!;
-        const owned = items.includes(type);
+        const detail = GAME_ITEM_DETAILS[type];
+        const owned = type === "stability-lens" ? hasLens : items.includes(type);
         const selected = type === "obstacle-kit" ? placementMode : armedItem === type;
-        if (owned) visibleItems += 1;
-        row.status.setText(!owned
-          ? type === "obstacle-kit" ? "설치 후 계속 유지" : "장애물 통과 · 1회"
-          : !activeTurn ? "내 차례에 사용"
-            : type === "obstacle-kit"
-              ? selected ? "설치할 곳을 누르세요" : "눌러서 설치 위치 선택"
-              : selected ? "선택됨 · 이번 샷" : "눌러서 이번 샷에 사용");
-        row.status.setColor(selected ? "#176443" : owned ? "#315b54" : "#73786f");
-        row.background.setFillStyle(selected ? 0xeaf2df : owned ? 0xf4f3ed : UI_COLORS.paper, 1);
-        row.background.setVisible(owned);
-        row.icon.setVisible(owned);
-        row.name.setVisible(owned);
-        row.status.setVisible(owned);
-        row.hitArea.setVisible(owned);
+        const fill = owned ? detail.color : 0xe6d6b8;
+        row.panel.setFill(fill, owned ? shiftColor(detail.color, -0.35) : 0xc9b48f);
+        row.panel.setOutline(selected ? PALETTE.sun : owned ? PALETTE.ink : 0xb69c76, selected ? 10 : 5);
+        row.icon.clear();
+        drawIcon(row.icon, ITEM_ICONS[type], 0, -6, 70, owned ? PALETTE.white : 0xb69c76);
+        row.container.setAlpha(owned && (activeTurn || type === "stability-lens") ? 1 : owned ? 0.8 : 0.6);
+        row.container.setScale(selected ? 1.08 : 1);
+        row.name.setText(type === "stability-lens" && owned ? "렌즈 적용 중" : detail.name);
+        fitText(row.name, 196);
       });
-      emptyItemsText.setVisible(visibleItems === 0);
-      itemHint.setText(placementMode
-        ? "초록 표시가 뜨는 곳을 눌러 설치하세요"
-        : armedItem === "phase-shot"
-          ? "이번 샷은 장애물을 통과합니다"
-          : activeTurn ? "아이템을 눌러 사용하세요" : "현재 차례 플레이어");
-      itemHint.setColor(placementMode || armedItem ? "#267c59" : "#73786f");
+      updateStatus();
     };
 
-    addGameText(this,
-        GAME_WINDOW_WIDTH / 2,
-        boardY + GAME_HEIGHT + GAME_BOTTOM_MARGIN / 2,
-        "하단 여백에 놓아도 발사됩니다",
-        {
-      color: "#73786f",
-          fontSize: 18,
-        },
-      )
-      .setOrigin(0.5);
     let dragOrigin: { x: number; y: number } | null = null;
     let lastPointer: { x: number; y: number } | null = null;
     let computerAnimating = false;
@@ -995,10 +739,6 @@ export class Game extends Scene {
     const accurateTimingThreshold = 0.32;
     const moderateTimingThreshold = 0.62;
     const timingCycleMs = 1800;
-    const toBoardPoint = (pointer: { x: number; y: number }) => ({
-      x: pointer.x - boardX,
-      y: pointer.y - boardY,
-    });
 
     const getTiming = (now: number, forcedSpread?: number) => {
       const phase = ((now - dragStartedAt) / timingCycleMs) * Math.PI * 2 - Math.PI / 2;
@@ -1006,48 +746,27 @@ export class Game extends Scene {
       const error = forcedSpread === undefined
         ? Math.abs(position)
         : Math.max(0, Math.min(1, (forcedSpread - (2 * Math.PI) / 180) / maxSpreadRadians));
-      timingNeedle.setX((forcedSpread === undefined ? position : error) * 132);
-      const accurate = error < accurateTimingThreshold;
-      timingNeedle.setFillStyle(
-          accurate ? 0x345640 : error < moderateTimingThreshold ? 0xe1c16d : 0xd97b6a,
-      );
+      timingNeedle.setX((forcedSpread === undefined ? position : error) * meterHalf);
+      const quality: AimQuality = error < accurateTimingThreshold ? "good" : error < moderateTimingThreshold ? "ok" : "bad";
       timingCaption
-        .setText(accurate ? "좋은 타이밍" : error < moderateTimingThreshold ? "조금 늦음" : "방향 편차 큼")
-        .setColor(accurate ? "#345640" : error < moderateTimingThreshold ? "#a77a2f" : "#a45f4e");
+        .setText(quality === "good" ? "좋은 타이밍!" : quality === "ok" ? "조금 빗나감" : "방향이 크게 흔들려요")
+        .setColor(hex(quality === "good" ? 0x1f8a50 : quality === "ok" ? PALETTE.sunShade : PALETTE.redShade));
       return {
         error,
+        quality,
         spread: forcedSpread ?? (2 * Math.PI) / 180 + error * maxSpreadRadians,
       };
     };
 
     const showDrag = (pointer: { x: number; y: number }, forcedSpread?: number) => {
-      if (!dragOrigin) {
-        return;
-      }
-      const point = toBoardPoint(pointer);
-      const pullX = point.x - dragOrigin.x;
-      const pullY = point.y - dragOrigin.y;
-      pullLine.setTo(dragOrigin.x, dragOrigin.y, point.x, point.y);
-      launchLine.setTo(dragOrigin.x, dragOrigin.y, dragOrigin.x - pullX, dragOrigin.y - pullY);
-      const intendedAngle = Math.atan2(-pullY, -pullX);
-      const { error, spread: timingSpread } = getTiming(performance.now(), forcedSpread);
+      if (!dragOrigin) return;
+      const { quality, spread: timingSpread } = getTiming(performance.now(), forcedSpread);
       const spread = system.hasCurrentStabilityLens() ? timingSpread * 0.5 : timingSpread;
-      const fanPoints = [{ x: dragOrigin.x, y: dragOrigin.y }];
-      const fanRadius = 110;
-      const fanSteps = 16;
-      for (let step = 0; step <= fanSteps; step += 1) {
-        const angle = intendedAngle - spread + (spread * 2 * step) / fanSteps;
-        fanPoints.push({
-          x: dragOrigin.x + Math.cos(angle) * fanRadius,
-          y: dragOrigin.y + Math.sin(angle) * fanRadius,
-        });
-      }
-      aimFan.clear();
-      aimFan.fillStyle(
-        error < accurateTimingThreshold ? 0x42d985 : error < moderateTimingThreshold ? 0xffc247 : 0xff5757,
-        0.28,
-      );
-      aimFan.fillPoints(fanPoints, true);
+      renderer.showAim({ origin: dragOrigin, pointer: renderer.screenToBoard(pointer.x, pointer.y), spread, quality });
+    };
+    const hideDrag = () => {
+      renderer.hideAim();
+      timingMeter.setVisible(false);
     };
 
     const updateTimingPreview = () => {
@@ -1057,74 +776,49 @@ export class Game extends Scene {
     this.events.once("shutdown", () => this.events.off("update", updateTimingPreview));
 
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-      if (onlineDeparturePending) return;
-      if (computerAnimating) return;
+      if (onlineDeparturePending || computerAnimating || uiBlocked()) return;
       if (this.computerPlayerIds.includes(system.getOnlineSnapshot().turn)) return;
       if (this.onlineRoom && this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== this.onlineRoom.playerId) return;
-      const point = toBoardPoint(pointer);
+      const point = renderer.screenToBoard(pointer.x, pointer.y);
       if (placementMode) {
-        if (point.x >= 0 && point.x <= GAME_WIDTH && point.y >= 0 && point.y <= GAME_HEIGHT) {
-          if (system.placeObstacle(point.x, point.y)) {
-            placementMode = false;
-            placementPreview.clear().setVisible(false);
-            refreshItemHud();
-            if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
-          }
+        if (renderer.isInsideBoard(point) && system.placeObstacle(point.x, point.y)) {
+          placementMode = false;
+          renderer.showPlacement(null, false);
+          refreshItemHud();
+          if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
         }
         return;
       }
       dragOrigin = system.getDraggableMarblePosition(point.x, point.y);
-      if (!dragOrigin) {
-        return;
-      }
+      if (!dragOrigin) return;
       dragStartedAt = performance.now();
       lastPointer = pointer;
       timingMeter.setVisible(true);
-      aimFan.setVisible(true);
-      pullLine.setVisible(true);
-      launchLine.setVisible(true);
       showDrag(pointer);
     });
 
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
-      if (onlineDeparturePending) return;
-      if (computerAnimating) return;
+      if (onlineDeparturePending || computerAnimating) return;
       if (placementMode) {
-        const point = toBoardPoint(pointer);
-        placementPreview.clear();
-        if (point.x >= 0 && point.x <= GAME_WIDTH && point.y >= 0 && point.y <= GAME_HEIGHT) {
-          placementPreview
-            .fillStyle(system.canPlaceObstacle(point.x, point.y) ? 0x43df91 : 0xff665a, 0.72)
-            .fillRoundedRect(point.x - 31 * GAME_SCALE, point.y - 8 * GAME_SCALE,
-              62 * GAME_SCALE, 16 * GAME_SCALE, 6 * GAME_SCALE)
-            .setVisible(true);
-        } else {
-          placementPreview.setVisible(false);
-        }
+        const point = renderer.screenToBoard(pointer.x, pointer.y);
+        renderer.showPlacement(renderer.isInsideBoard(point) ? point : null, system.canPlaceObstacle(point.x, point.y));
         return;
       }
-      if (pointer.isDown) {
+      if (pointer.isDown && dragOrigin) {
         lastPointer = pointer;
         showDrag(pointer);
       }
     });
 
     const finishDrag = (pointer: Phaser.Input.Pointer) => {
-      if (onlineDeparturePending) return;
-      if (computerAnimating) return;
-      if (!dragOrigin) {
-        return;
-      }
-      const point = toBoardPoint(pointer);
+      if (onlineDeparturePending || computerAnimating || !dragOrigin) return;
+      const point = renderer.screenToBoard(pointer.x, pointer.y);
       const launchX = dragOrigin.x - point.x;
       const launchY = dragOrigin.y - point.y;
       const { spread } = getTiming(performance.now());
       dragOrigin = null;
       lastPointer = null;
-      pullLine.setVisible(false);
-      launchLine.setVisible(false);
-      aimFan.clear().setVisible(false);
-      timingMeter.setVisible(false);
+      hideDrag();
       const usedItem = armedItem;
       if (this.onlineRoom) {
         const randomUnit = Math.random();
@@ -1142,13 +836,13 @@ export class Game extends Scene {
         this.onlineLocalShotPending = true;
         void this.onlineRoom.sendShot(shot).then((sent) => {
           if (sent) {
-            phaseThroughMarbleIndex = usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
+            renderer.setPhaseThrough(usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
             if (system.launchMarble(launchX, launchY, spread, randomUnit, usedItem ?? undefined)) armedItem = null;
             refreshItemHud();
           } else this.onlineLocalShotPending = false;
         });
       } else {
-        phaseThroughMarbleIndex = usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null;
+        renderer.setPhaseThrough(usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
         if (system.launchMarble(launchX, launchY, spread, Math.random(), usedItem ?? undefined)) armedItem = null;
         refreshItemHud();
       }
@@ -1172,9 +866,6 @@ export class Game extends Scene {
       dragOrigin = origin;
       dragStartedAt = performance.now();
       timingMeter.setVisible(true);
-      aimFan.setVisible(true);
-      pullLine.setVisible(true);
-      launchLine.setVisible(true);
       const dragProxy = {
         x: boardX + origin.x,
         y: boardY + origin.y,
@@ -1191,76 +882,45 @@ export class Game extends Scene {
           computerAnimating = false;
           dragOrigin = null;
           lastPointer = null;
-          pullLine.setVisible(false);
-          launchLine.setVisible(false);
-          aimFan.clear().setVisible(false);
-          timingMeter.setVisible(false);
-          phaseThroughMarbleIndex = usedItem === "phase-shot" ? turn : null;
+          hideDrag();
+          renderer.setPhaseThrough(usedItem === "phase-shot" ? turn : null);
           system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, usedItem);
         },
       });
     };
 
     system.render();
+    this.events.once("shutdown", () => renderer.destroy());
   }
 
-  private createMarbleTextures() {
-    const create = (key: string, base: string, shadow: string, shine: string) => {
-      if (this.textures.exists(key)) return;
-      const texture = this.textures.createCanvas(key, 96, 96);
-      if (!texture) return;
-      const context = texture.getContext();
-      const gradient = context.createRadialGradient(30, 25, 4, 48, 50, 48);
-      gradient.addColorStop(0, shine);
-      gradient.addColorStop(0.22, base);
-      gradient.addColorStop(0.78, base);
-      gradient.addColorStop(1, shadow);
-      context.clearRect(0, 0, 96, 96);
-      context.fillStyle = gradient;
-      context.beginPath();
-      context.arc(48, 48, 45, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "rgba(255,255,255,0.52)";
-      context.beginPath();
-      context.ellipse(34, 28, 13, 7, -0.55, 0, Math.PI * 2);
-      context.fill();
-      context.strokeStyle = "rgba(255,255,255,0.48)";
-      context.lineWidth = 2;
-      context.beginPath();
-      context.arc(48, 48, 43, 0, Math.PI * 2);
-      context.stroke();
-      texture.refresh();
-    };
-    create("marble_red_polished", "#ff796c", "#a93442", "#fff1dc");
-    create("marble_green_polished", "#54d0aa", "#16765f", "#f0fff1");
-    this.marbleAppearances.forEach((appearance, playerIndex) => {
-      const uploadedKey = appearance.kind === "custom"
-        ? `uploaded-marble-${marbleAppearanceTextureId(appearance)}`
-        : undefined;
-      const customImage = uploadedKey && this.textures.exists(uploadedKey)
-        ? this.textures.get(uploadedKey).getSourceImage() as CanvasImageSource
-        : undefined;
-      [false, true].forEach((isLion) => {
-        const key = marbleTextureKey(playerIndex, appearance, isLion);
-        if (this.textures.exists(key)) return;
-        const artwork = createMarbleArtwork(appearance, isLion, customImage);
-        const texture = this.textures.createCanvas(key, 96, 96);
-        if (!texture) return;
-        texture.getContext().drawImage(artwork, 0, 0);
-        texture.refresh();
-      });
-    });
-  }
-
-  private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
-    const textureKey = `player-box-background-card-${playerIndex}-${width}x${height}`;
-    if (this.textures.exists(textureKey)) return textureKey;
-    const texture = this.textures.createCanvas(textureKey, width * 2, height * 2);
+  /** Crops a profile picture into a circle so it can live inside scaled containers. */
+  private createCircleAvatar(sourceKey: string, playerIndex: number) {
+    const key = `player-avatar-circle-${playerIndex}-${sourceKey}`;
+    if (this.textures.exists(key)) return key;
+    const texture = this.textures.createCanvas(key, 128, 128);
     if (!texture) return sourceKey;
     const source = this.textures.get(sourceKey).getSourceImage() as HTMLImageElement;
     const context = texture.getContext();
-    const targetWidth = width * 2;
-    const targetHeight = height * 2;
+    const size = Math.min(source.width, source.height);
+    context.save();
+    context.beginPath();
+    context.arc(64, 64, 64, 0, Math.PI * 2);
+    context.clip();
+    context.drawImage(source, (source.width - size) / 2, (source.height - size) / 2, size, size, 0, 0, 128, 128);
+    context.restore();
+    texture.refresh();
+    return key;
+  }
+
+  private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
+    const textureKey = `player-box-background-card-${playerIndex}-${Math.round(width)}x${Math.round(height)}`;
+    if (this.textures.exists(textureKey)) return textureKey;
+    const texture = this.textures.createCanvas(textureKey, Math.round(width * 2), Math.round(height * 2));
+    if (!texture) return sourceKey;
+    const source = this.textures.get(sourceKey).getSourceImage() as HTMLImageElement;
+    const context = texture.getContext();
+    const targetWidth = Math.round(width * 2);
+    const targetHeight = Math.round(height * 2);
     const targetRatio = targetWidth / targetHeight;
     const sourceRatio = source.width / source.height;
     let sourceX = 0;
@@ -1277,14 +937,13 @@ export class Game extends Scene {
     context.clearRect(0, 0, targetWidth, targetHeight);
     context.save();
     context.beginPath();
-    context.roundRect(0, 0, targetWidth, targetHeight, 24);
+    context.roundRect(0, 0, targetWidth, targetHeight, 56);
     context.clip();
     context.drawImage(source, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
     context.restore();
     texture.refresh();
     return textureKey;
   }
-
 }
 
 function playerBoxImageTextureKey(playerIndex: number, dataUrl: string) {
@@ -1302,18 +961,6 @@ function playerBoxBackgroundTextureKey(playerIndex: number, dataUrl: string) {
   }
   return `player-box-background-image-${playerIndex}-${(hash >>> 0).toString(36)}`;
 }
-
-function obstacleTextureKey(kind: "fixed" | "corner" | "rotating" | undefined, variant: "small" | "square" | "large" | "narrow" | undefined) {
-  if (kind === "corner") return variant === "large" ? "kenney-corner-large" : "kenney-corner-square";
-  if (kind === "rotating") return variant === "large" ? "kenney-rotate-large" : "kenney-rotate-narrow";
-  if (variant === "small") return "kenney-block-small";
-  if (variant === "square") return "kenney-block-square";
-  if (variant === "large") return "kenney-block-large";
-  return "kenney-block";
-}
-
-const OBSTACLE_TINT = 0xcbbd99;
-const OBSTACLE_SHADOW_TINT = 0x354039;
 
 function randomObstacleSeed() {
   return (Math.random() * 0xffffffff) >>> 0;

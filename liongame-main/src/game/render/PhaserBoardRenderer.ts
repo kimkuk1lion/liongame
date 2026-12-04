@@ -1,0 +1,415 @@
+import type { Scene } from "phaser";
+import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../../constants";
+import type { RenderArgs } from "../../system";
+import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
+import type { MapObstacle, ObstacleMaterial } from "../maps";
+import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
+import type { MarbleAppearance } from "../settings";
+import { FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
+import { drawIcon } from "../uiKit";
+import type { AimPreview, BoardRenderer } from "./BoardRenderer";
+
+const S = GAME_SCALE;
+const FRAME = 26;
+
+const BACKGROUNDS: Record<ObstacleMaterial, string> = {
+  moss: "game-background-grass",
+  stone: "game-background-stone",
+  sandstone: "game-background-sandstone",
+};
+
+/** Obstacle colours per map, chosen to contrast with that map's floor. */
+const MATERIALS: Record<ObstacleMaterial | "rotating" | "installed", { fill: number; light: number; edge: number }> = {
+  moss: { fill: 0xc98b4f, light: 0xedc08a, edge: 0x4f2d12 },
+  stone: { fill: 0x8d7a6b, light: 0xc2ae9b, edge: 0x35281f },
+  sandstone: { fill: 0x3f8f8a, light: 0x8fd3c9, edge: 0x173f3c },
+  rotating: { fill: 0x4fb3f6, light: 0xbfe7ff, edge: 0x14466e },
+  installed: { fill: PALETTE.sun, light: 0xfff0b3, edge: PALETTE.ink },
+};
+
+const ITEM_ICONS: Record<GameItemType, "gear" | "plus" | "play"> = {
+  "stability-lens": "gear",
+  "obstacle-kit": "plus",
+  "phase-shot": "play",
+};
+
+type ObstacleView = { body: Phaser.GameObjects.Graphics; shadow: Phaser.GameObjects.Graphics };
+
+/** 2D top-down board drawn with Phaser. Owns every board visual, nothing else. */
+export class PhaserBoardRenderer implements BoardRenderer {
+  private readonly board: Phaser.GameObjects.Container;
+  private readonly background: Phaser.GameObjects.TileSprite;
+  private readonly vignette: Phaser.GameObjects.Graphics;
+  private readonly holeLayer: Phaser.GameObjects.Container;
+  private readonly obstacleLayer: Phaser.GameObjects.Container;
+  private readonly pickupLayer: Phaser.GameObjects.Container;
+  private readonly marbleLayer: Phaser.GameObjects.Container;
+  private readonly aimGraphics: Phaser.GameObjects.Graphics;
+  private readonly placementGraphics: Phaser.GameObjects.Graphics;
+  private readonly turnRing: Phaser.GameObjects.Arc;
+  private readonly targetRing: Phaser.GameObjects.Arc;
+
+  private holeImages: Phaser.GameObjects.Image[] = [];
+  private holeLabels: Phaser.GameObjects.Text[] = [];
+  private obstacleViews: ObstacleView[] = [];
+  private installedCount = 0;
+  private renderedSignature = "";
+  private renderedMapIndex = -1;
+  private pickupViews = new Map<string, Phaser.GameObjects.Container>();
+  private marbles: Array<{
+    shadow: Phaser.GameObjects.Ellipse;
+    ring: Phaser.GameObjects.Image;
+    art: Phaser.GameObjects.Image;
+    label: Phaser.GameObjects.Text;
+  }> = [];
+  private phaseThroughIndex: number | null = null;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly boardX: number,
+    private readonly boardY: number,
+    private readonly appearances: MarbleAppearance[],
+  ) {
+    this.createTextures();
+    this.drawFrame();
+    this.board = scene.add.container(boardX, boardY).setDepth(0);
+    this.background = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, BACKGROUNDS.moss).setOrigin(0).setTileScale(1.1);
+    this.vignette = scene.add.graphics();
+    this.drawVignette();
+    this.holeLayer = scene.add.container(0, 0);
+    this.obstacleLayer = scene.add.container(0, 0);
+    this.pickupLayer = scene.add.container(0, 0);
+    this.aimGraphics = scene.add.graphics().setVisible(false);
+    this.placementGraphics = scene.add.graphics().setVisible(false);
+    this.targetRing = scene.add.circle(0, 0, 44 * S).setStrokeStyle(6 * S, PALETTE.sun, 1).setVisible(false);
+    this.turnRing = scene.add.circle(0, 0, 26 * S).setStrokeStyle(5 * S, PALETTE.sun, 1).setVisible(false);
+    this.marbleLayer = scene.add.container(0, 0);
+    this.board.add([
+      this.background, this.vignette, this.holeLayer, this.targetRing, this.pickupLayer, this.obstacleLayer,
+      this.aimGraphics, this.placementGraphics, this.turnRing, this.marbleLayer,
+    ]);
+    const maskShape = scene.make.graphics({ x: boardX, y: boardY }, false);
+    maskShape.fillStyle(0xffffff).fillRoundedRect(0, 0, GAME_WIDTH, GAME_HEIGHT, 22);
+    this.board.setMask(maskShape.createGeometryMask());
+    scene.tweens.add({ targets: this.targetRing, scale: 1.18, alpha: 0.55, duration: 650, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    scene.tweens.add({ targets: this.turnRing, scale: 1.25, alpha: 0.45, duration: 520, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+  }
+
+  /* -------------------------------------------------------------- setup */
+
+  private createTextures() {
+    PLAYER_COLORS.forEach((color, index) => {
+      const key = `marble-ring-${index}`;
+      if (this.scene.textures.exists(key)) return;
+      const texture = this.scene.textures.createCanvas(key, 96, 96);
+      if (!texture) return;
+      const context = texture.getContext();
+      const gradient = context.createRadialGradient(34, 28, 6, 48, 50, 48);
+      gradient.addColorStop(0, hex(shiftColor(color, 0.55)));
+      gradient.addColorStop(0.45, hex(color));
+      gradient.addColorStop(1, hex(PLAYER_COLOR_SHADES[index]));
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.arc(48, 48, 46, 0, Math.PI * 2);
+      context.fill();
+      context.lineWidth = 4;
+      context.strokeStyle = "rgba(61,35,20,0.85)";
+      context.stroke();
+      texture.refresh();
+    });
+    this.appearances.forEach((appearance, playerIndex) => {
+      const uploadedKey = appearance.kind === "custom" ? `uploaded-marble-${marbleAppearanceTextureId(appearance)}` : undefined;
+      const customImage = uploadedKey && this.scene.textures.exists(uploadedKey)
+        ? this.scene.textures.get(uploadedKey).getSourceImage() as CanvasImageSource
+        : undefined;
+      [false, true].forEach((isLion) => {
+        const key = marbleTextureKey(playerIndex, appearance, isLion);
+        if (this.scene.textures.exists(key)) return;
+        const texture = this.scene.textures.createCanvas(key, 96, 96);
+        if (!texture) return;
+        texture.getContext().drawImage(createMarbleArtwork(appearance, isLion, customImage), 0, 0);
+        texture.refresh();
+      });
+    });
+  }
+
+  /** Chunky wooden frame around the play field (outside the board container). */
+  private drawFrame() {
+    const g = this.scene.add.graphics().setDepth(-1);
+    const x = this.boardX - FRAME;
+    const y = this.boardY - FRAME;
+    const w = GAME_WIDTH + FRAME * 2;
+    const h = GAME_HEIGHT + FRAME * 2;
+    g.fillStyle(0x3d2314, 0.25).fillRoundedRect(x + 8, y + 18, w, h, 46);
+    g.fillStyle(PALETTE.boardShade, 1).fillRoundedRect(x, y + 10, w, h, 46);
+    g.fillStyle(PALETTE.board, 1).fillRoundedRect(x, y, w, h, 46);
+    g.lineStyle(5, PALETTE.ink, 0.95).strokeRoundedRect(x, y, w, h, 46);
+    g.fillStyle(0xffffff, 0.12).fillRoundedRect(x + 12, y + 8, w - 24, 14, 7);
+    g.fillStyle(0x2a160b, 1).fillRoundedRect(this.boardX - 6, this.boardY - 6, GAME_WIDTH + 12, GAME_HEIGHT + 12, 26);
+    // Corner studs.
+    [[x + 22, y + 22], [x + w - 22, y + 22], [x + 22, y + h - 22], [x + w - 22, y + h - 22]].forEach(([cx, cy]) => {
+      g.fillStyle(PALETTE.sun, 1).fillCircle(cx, cy, 9).lineStyle(3, PALETTE.ink, 0.9).strokeCircle(cx, cy, 9);
+    });
+  }
+
+  private drawVignette() {
+    const g = this.vignette.clear();
+    for (let index = 0; index < 6; index += 1) {
+      g.lineStyle(18, 0x000000, 0.05 + index * 0.012).strokeRoundedRect(index * 8, index * 8, GAME_WIDTH - index * 16, GAME_HEIGHT - index * 16, 22);
+    }
+    g.lineStyle(3, 0xffffff, 0.35).strokeRoundedRect(14, 14, GAME_WIDTH - 28, GAME_HEIGHT - 28, 16);
+  }
+
+  /* ------------------------------------------------------------- render */
+
+  render(state: RenderArgs) {
+    if (this.marbles.length === 0) this.createMarbles(state);
+    if (this.holeImages.length === 0) this.createHoles(state);
+    this.syncPickups(state);
+    this.syncInstalledObstacles(state.installedObstacles);
+    this.syncMapObstacles(state);
+    this.updateObstacleRotations(state.map.obstacles);
+    this.syncMarbles(state);
+  }
+
+  private createHoles(state: RenderArgs) {
+    state.holes.forEach((hole, index) => {
+      const rim = this.scene.add.circle(hole.x, hole.y, 36 * S, 0x2a160b, 0.18);
+      const image = this.scene.add.image(hole.x, hole.y, "kenney-hole").setDisplaySize(68 * S, 68 * S);
+      const label = this.scene.add.text(hole.x + 30 * S, hole.y - 30 * S, `${index + 1}`, {
+        fontFamily: FONT_FAMILY, fontSize: "30px", fontStyle: "bold", color: "#ffffff",
+        stroke: hex(PALETTE.ink), strokeThickness: 8, padding: { top: 6, bottom: 6, left: 2, right: 2 },
+      }).setOrigin(0.5);
+      this.holeLayer.add([rim, image, label]);
+      this.holeImages.push(image);
+      this.holeLabels.push(label);
+    });
+  }
+
+  private createMarbles(state: RenderArgs) {
+    state.marbles.forEach((marble) => {
+      const shadow = this.scene.add.ellipse(0, 0, 34 * S, 14 * S, 0x1d120a, 0.4);
+      const ring = this.scene.add.image(0, 0, `marble-ring-${marble.id % PLAYER_COLORS.length}`).setDisplaySize(44 * S, 44 * S);
+      const art = this.scene.add.image(0, 0, marbleTextureKey(marble.id, this.appearances[marble.id], marble.lion)).setDisplaySize(34 * S, 34 * S);
+      const label = this.scene.add.text(0, 0, `${marble.id + 1}`, {
+        fontFamily: FONT_FAMILY, fontSize: "28px", fontStyle: "bold", color: "#ffffff",
+        stroke: hex(PLAYER_COLOR_SHADES[marble.id % PLAYER_COLOR_SHADES.length]), strokeThickness: 8,
+        padding: { top: 6, bottom: 6, left: 2, right: 2 },
+      }).setOrigin(0.5);
+      this.marbleLayer.add([shadow, ring, art, label]);
+      this.marbles.push({ shadow, ring, art, label });
+    });
+  }
+
+  private syncPickups(state: RenderArgs) {
+    if (this.pickupViews.size === 0) {
+      state.itemPickups.forEach((pickup) => {
+        const detail = GAME_ITEM_DETAILS[pickup.type];
+        const view = this.scene.add.container(pickup.x, pickup.y);
+        const glow = this.scene.add.circle(0, 0, 34 * S, detail.color, 0.28);
+        const base = this.scene.add.graphics();
+        base.fillStyle(shiftColor(detail.color, -0.3), 1).fillCircle(0, 4, 24 * S);
+        base.fillStyle(detail.color, 1).fillCircle(0, 0, 24 * S);
+        base.lineStyle(4, PALETTE.ink, 0.9).strokeCircle(0, 0, 24 * S);
+        drawIcon(base, ITEM_ICONS[pickup.type], 0, 0, 30 * S, PALETTE.white);
+        const label = this.scene.add.text(0, 40 * S, detail.name, {
+          fontFamily: FONT_FAMILY, fontSize: "24px", fontStyle: "bold", color: "#ffffff",
+          backgroundColor: "rgba(42,22,11,0.82)", padding: { left: 10, right: 10, top: 6, bottom: 6 },
+        }).setOrigin(0.5);
+        view.add([glow, base, label]);
+        this.pickupLayer.add(view);
+        this.pickupViews.set(pickup.id, view);
+        this.scene.tweens.add({ targets: glow, scale: 1.35, alpha: 0.05, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+        this.scene.tweens.add({ targets: base, y: -5, duration: 1100, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+      });
+    }
+    state.itemPickups.forEach((pickup) => this.pickupViews.get(pickup.id)?.setVisible(!pickup.collected));
+  }
+
+  private syncInstalledObstacles(installed: readonly MapObstacle[]) {
+    if (installed.length <= this.installedCount) return;
+    installed.slice(this.installedCount).forEach((obstacle) => {
+      const view = this.createObstacleView(obstacle, MATERIALS.installed);
+      this.scene.tweens.add({ targets: view.body, scale: { from: 0.2, to: 1 }, duration: 260, ease: "Back.easeOut" });
+    });
+    this.installedCount = installed.length;
+  }
+
+  private syncMapObstacles(state: RenderArgs) {
+    const signature = state.map.obstacles
+      .map((o) => `${o.id}:${o.x.toFixed(1)}:${o.y.toFixed(1)}:${o.width.toFixed(1)}:${o.height.toFixed(1)}:${o.kind}`)
+      .join("|") + (state.obstaclesEnabled ? "" : "#off");
+    if (this.renderedMapIndex === state.mapIndex && this.renderedSignature === signature) return;
+    this.background.setTexture(BACKGROUNDS[state.map.obstacleMaterial]);
+    this.obstacleViews.splice(0).forEach(({ body, shadow }) => { body.destroy(); shadow.destroy(); });
+    if (state.obstaclesEnabled) {
+      state.map.obstacles.forEach((obstacle) => {
+        const material = obstacle.kind === "rotating" ? MATERIALS.rotating : MATERIALS[state.map.obstacleMaterial];
+        this.obstacleViews.push(this.createObstacleView(obstacle, material));
+      });
+    }
+    state.holes.forEach((hole, index) => {
+      this.holeImages[index]?.setPosition(hole.x, hole.y);
+      this.holeLabels[index]?.setPosition(hole.x + 30 * S, hole.y - 30 * S);
+    });
+    this.renderedMapIndex = state.mapIndex;
+    this.renderedSignature = signature;
+  }
+
+  /** Draws an obstacle with exactly the polygon the physics uses. */
+  private createObstacleView(obstacle: MapObstacle, material: { fill: number; light: number; edge: number }): ObstacleView {
+    const w = obstacle.width;
+    const h = obstacle.height;
+    const points = obstacle.kind === "corner"
+      ? [{ x: -w / 2, y: -h / 2 }, { x: -w / 2, y: h / 2 }, { x: w / 2, y: h / 2 }]
+      : [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
+    const shadow = this.scene.add.graphics({ x: obstacle.x + 5, y: obstacle.y + 8 });
+    shadow.fillStyle(0x1d120a, 0.38).fillPoints(points, true);
+    const body = this.scene.add.graphics({ x: obstacle.x, y: obstacle.y });
+    if (obstacle.kind === "corner") {
+      body.fillStyle(material.fill, 1).fillPoints(points, true);
+      body.fillStyle(material.light, 0.9).fillTriangle(-w / 2 + 5, -h / 2 + 12, -w / 2 + 5, h / 2 - 5, -w / 2 + 12, h / 2 - 5);
+      body.lineStyle(4, material.edge, 1).strokePoints(points, true);
+    } else {
+      const radius = Math.min(8, Math.min(w, h) / 2 - 1);
+      body.fillStyle(material.fill, 1).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
+      const long = w >= h;
+      body.fillStyle(material.light, 0.85);
+      if (long) body.fillRoundedRect(-w / 2 + 6, -h / 2 + 4, w - 12, Math.max(3, h * 0.24), 2);
+      else body.fillRoundedRect(-w / 2 + 4, -h / 2 + 6, Math.max(3, w * 0.24), h - 12, 2);
+      body.lineStyle(4, material.edge, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
+      if (obstacle.kind === "rotating") {
+        body.fillStyle(PALETTE.white, 1).fillCircle(0, 0, Math.min(w, h) * 0.32);
+        body.lineStyle(3, material.edge, 1).strokeCircle(0, 0, Math.min(w, h) * 0.32);
+      } else if (Math.max(w, h) > 40) {
+        const offset = (Math.max(w, h) / 2) - 10;
+        body.fillStyle(material.edge, 0.55);
+        if (long) { body.fillCircle(-offset, 0, 3); body.fillCircle(offset, 0, 3); }
+        else { body.fillCircle(0, -offset, 3); body.fillCircle(0, offset, 3); }
+      }
+    }
+    shadow.setRotation(obstacle.rotation ?? 0);
+    body.setRotation(obstacle.rotation ?? 0);
+    this.obstacleLayer.add([shadow, body]);
+    return { body, shadow };
+  }
+
+  updateObstacleRotations(obstacles: readonly MapObstacle[]) {
+    obstacles.forEach((obstacle, index) => {
+      const view = this.obstacleViews[index];
+      if (!view) return;
+      view.body.setRotation(obstacle.rotation ?? 0);
+      view.shadow.setRotation(obstacle.rotation ?? 0);
+    });
+  }
+
+  private syncMarbles(state: RenderArgs) {
+    this.holeImages.forEach((hole) => hole.setAlpha(0.55));
+    this.holeLabels.forEach((label) => label.setAlpha(0.55));
+    this.turnRing.setVisible(false);
+    this.targetRing.setVisible(false);
+    state.marbles.forEach((marble, index) => {
+      const view = this.marbles[index];
+      if (!view) return;
+      const myTurn = index === state.turn && state.state !== "game_over";
+      if (myTurn && marble.alive) {
+        const color = PLAYER_COLORS[index % PLAYER_COLORS.length];
+        this.turnRing.setVisible(true).setPosition(marble.x, marble.y).setStrokeStyle(6 * S, marble.lion ? PALETTE.sun : color, 1);
+        const target = !marble.lion ? this.holeImages[marble.hole] : undefined;
+        if (target) {
+          target.setAlpha(1);
+          this.holeLabels[marble.hole]?.setAlpha(1);
+          this.targetRing.setVisible(true).setPosition(target.x, target.y).setStrokeStyle(6 * S, color, 1);
+        }
+      }
+      const visible = marble.alive ? 1 : 0;
+      view.shadow.setPosition(marble.x + 3 * S, marble.y + 12 * S).setAlpha(marble.alive ? 0.4 : 0);
+      view.ring.setPosition(marble.x, marble.y).setAlpha(visible);
+      view.art.setPosition(marble.x, marble.y)
+        .setTexture(marbleTextureKey(marble.id, this.appearances[marble.id], marble.lion))
+        .setAlpha(marble.alive ? (this.phaseThroughIndex === index ? 0.55 : 1) : 0);
+      view.ring.setAlpha(marble.alive ? (this.phaseThroughIndex === index ? 0.55 : 1) : 0);
+      view.label.setPosition(marble.x + 17 * S, marble.y + 17 * S).setAlpha(marble.alive ? (myTurn ? 1 : 0.75) : 0);
+    });
+  }
+
+  setPhaseThrough(marbleIndex: number | null) {
+    this.phaseThroughIndex = marbleIndex;
+  }
+
+  /* ---------------------------------------------------------------- aim */
+
+  showAim({ origin, pointer, spread, quality }: AimPreview) {
+    const g = this.aimGraphics.clear().setVisible(true);
+    const pullX = pointer.x - origin.x;
+    const pullY = pointer.y - origin.y;
+    const distance = Math.hypot(pullX, pullY);
+    const angle = Math.atan2(-pullY, -pullX);
+    const color = quality === "good" ? 0x4ee08f : quality === "ok" ? PALETTE.sun : PALETTE.red;
+
+    // Rubber band back to the finger.
+    const dots = Math.max(1, Math.floor(distance / 26));
+    g.fillStyle(0xffffff, 0.85);
+    for (let index = 1; index <= dots; index += 1) {
+      const t = index / (dots + 1);
+      g.fillCircle(origin.x + pullX * t, origin.y + pullY * t, 5 + 2 * (1 - t));
+    }
+
+    // Launch cone.
+    const radius = 150 + Math.min(220, distance * 0.9);
+    const steps = 18;
+    const fan = [{ x: origin.x, y: origin.y }];
+    for (let step = 0; step <= steps; step += 1) {
+      const a = angle - spread + (spread * 2 * step) / steps;
+      fan.push({ x: origin.x + Math.cos(a) * radius, y: origin.y + Math.sin(a) * radius });
+    }
+    g.fillStyle(color, 0.26).fillPoints(fan, true);
+    g.lineStyle(3, color, 0.8).strokePoints(fan, true);
+
+    // Direction arrow.
+    const length = Math.min(radius - 10, 60 + distance * 1.1);
+    const tipX = origin.x + Math.cos(angle) * length;
+    const tipY = origin.y + Math.sin(angle) * length;
+    g.lineStyle(14, PALETTE.ink, 0.9).lineBetween(origin.x, origin.y, tipX, tipY);
+    g.lineStyle(8, color, 1).lineBetween(origin.x, origin.y, tipX, tipY);
+    const head = 26;
+    const left = { x: tipX - Math.cos(angle - 0.5) * head, y: tipY - Math.sin(angle - 0.5) * head };
+    const right = { x: tipX - Math.cos(angle + 0.5) * head, y: tipY - Math.sin(angle + 0.5) * head };
+    const tip = { x: tipX + Math.cos(angle) * 10, y: tipY + Math.sin(angle) * 10 };
+    g.fillStyle(color, 1).fillTriangle(tip.x, tip.y, left.x, left.y, right.x, right.y);
+    g.lineStyle(4, PALETTE.ink, 0.9).strokeTriangle(tip.x, tip.y, left.x, left.y, right.x, right.y);
+  }
+
+  hideAim() {
+    this.aimGraphics.clear().setVisible(false);
+  }
+
+  showPlacement(point: { x: number; y: number } | null, valid: boolean) {
+    const g = this.placementGraphics.clear();
+    if (!point) {
+      g.setVisible(false);
+      return;
+    }
+    const w = 58 * S;
+    const h = 14 * S;
+    g.setVisible(true)
+      .fillStyle(valid ? 0x4ee08f : PALETTE.red, 0.75)
+      .fillRoundedRect(point.x - w / 2, point.y - h / 2, w, h, 6)
+      .lineStyle(4, PALETTE.ink, 0.8)
+      .strokeRoundedRect(point.x - w / 2, point.y - h / 2, w, h, 6);
+  }
+
+  /* -------------------------------------------------------------- utils */
+
+  screenToBoard(x: number, y: number) {
+    return { x: x - this.boardX, y: y - this.boardY };
+  }
+
+  isInsideBoard(point: { x: number; y: number }) {
+    return point.x >= 0 && point.x <= GAME_WIDTH && point.y >= 0 && point.y <= GAME_HEIGHT;
+  }
+
+  destroy() {
+    this.board.destroy(true);
+  }
+}

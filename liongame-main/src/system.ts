@@ -6,7 +6,7 @@ import { GAME_MAPS, type GameMap, type Hole } from "./game/maps";
 import { GAME_ITEM_SPAWNS, type GameItemPickup, type GameItemType } from "./game/items";
 import { createObstacleLayout } from "./game/obstacleLayout";
 
-type RenderArgs = {
+export type RenderArgs = {
   turn: number;
   marbles: Marble[];
   holes: Hole[];
