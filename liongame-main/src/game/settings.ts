@@ -26,6 +26,7 @@ export const ANIMAL_MARBLE_OPTIONS: Array<{ id: AnimalMarbleId; name: string; em
 const SOUND_SETTINGS_KEY = "liongame.sound-settings.v1";
 const MAP_SELECTION_KEY = "liongame.map-selection.v1";
 const OBSTACLES_ENABLED_KEY = "liongame.obstacles-enabled.v1";
+const BOARD_VIEW_KEY = "liongame.board-view.v1";
 const MARBLE_APPEARANCE_KEY = "liongame.marble-appearance.v1";
 const PLAYER_BOX_IMAGE_KEY = "liongame.player-box-image.v1";
 const PLAYER_BOX_BACKGROUND_IMAGE_KEY = "liongame.player-box-background-image.v1";
@@ -102,6 +103,25 @@ export function loadObstaclesEnabled() {
     return saved === null ? true : saved !== "false";
   } catch {
     return true;
+  }
+}
+
+/** How the match board is drawn: tilted 3D or flat 2D. */
+export type BoardViewMode = "3d" | "2d";
+
+export function loadBoardViewMode(): BoardViewMode {
+  try {
+    return window.localStorage.getItem(BOARD_VIEW_KEY) === "2d" ? "2d" : "3d";
+  } catch {
+    return "3d";
+  }
+}
+
+export function saveBoardViewMode(mode: BoardViewMode) {
+  try {
+    window.localStorage.setItem(BOARD_VIEW_KEY, mode);
+  } catch {
+    // The choice just won't persist.
   }
 }
 

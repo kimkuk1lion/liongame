@@ -40,6 +40,8 @@ export interface BoardRenderer {
   showPlacement(point: { x: number; y: number } | null, valid: boolean): void;
   /** Converts a screen (canvas) point to board coordinates. */
   screenToBoard(x: number, y: number): { x: number; y: number };
+  /** Converts a board point to screen (canvas) coordinates. */
+  boardToScreen(point: { x: number; y: number }): { x: number; y: number };
   isInsideBoard(point: { x: number; y: number }): boolean;
   destroy(): void;
 }

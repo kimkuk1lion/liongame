@@ -19,7 +19,9 @@ import {
   loadMarbleAppearance,
   loadPlayerBoxImage,
   loadPlayerBoxBackgroundImage,
+  loadBoardViewMode,
   loadObstaclesEnabled,
+  saveBoardViewMode,
   loadSoundSettings,
   saveMarbleAppearance,
   savePlayerBoxImage,
@@ -28,6 +30,7 @@ import {
   saveMapSelection,
   saveSoundSettings,
 } from "../settings";
+import { preloadThreeBoard } from "../render/boardViews";
 import { isGuestMode, isSignedIn, setGuestMode, setSignedIn, supabase } from "../supabaseClient";
 import { loadSignedInPlayerProfile, saveSignedInPlayerProfile, type PlayerProfile } from "../profile";
 import { loadPlayerRecords } from "../records";
@@ -192,7 +195,7 @@ export class Lobby extends Scene {
       { label: "기록", icon: "trophy", action: () => { void this.showPlayerRecords(); } },
       { label: "친구", icon: "friends", action: () => { void this.showFriends(); } },
       { label: "프로필", icon: "profile", action: () => { void this.showProfileCustomization(); } },
-      { label: "사운드", icon: "sound", action: () => this.showSound() },
+      { label: "설정", icon: "sound", action: () => this.showSound() },
     ];
     dock.forEach(({ label, icon, action }, index) => {
       this.button(CX - 330 + index * 220, 1592, 196, 176, label, action, {
@@ -397,10 +400,24 @@ export class Lobby extends Scene {
   private showSound() {
     this.clearView();
     this.soundSettings = loadSoundSettings();
-    this.addHeader("사운드");
+    this.addHeader("설정");
     this.addSoundControl(470, "배경음악", "잔잔한 사바나 BGM", "bgmEnabled", "bgmVolume");
     this.addSoundControl(860, "효과음", "충돌·홀인·버튼 소리", "sfxEnabled", "sfxVolume");
+    this.addBoardViewControl(1250);
     this.button(CX, 1600, 860, 140, "확인", () => this.showMenu(), { tone: "primary", size: TYPE.title, icon: "check", iconSize: 48 });
+  }
+
+  /** 3D (tilted, lit board) or the flat 2D board for matches. */
+  private addBoardViewControl(y: number) {
+    const left = CX - CONTENT_WIDTH / 2 + 60;
+    this.panel(CX, y, CONTENT_WIDTH, 230, { fill: PALETTE.paper });
+    this.text(left, y - 34, "3D 게임판", { size: TYPE.h2, originX: 0 });
+    this.text(left, y + 30, "끄면 예전 2D 화면으로 해요", { size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0 });
+    this.keep(new ClayToggle(this, CX + CONTENT_WIDTH / 2 - 130, y - 4, loadBoardViewMode() === "3d", (value) => {
+      saveBoardViewMode(value ? "3d" : "2d");
+      if (value) void preloadThreeBoard();
+      playSoundEffect("ui");
+    }));
   }
 
   private addSoundControl(

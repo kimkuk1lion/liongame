@@ -13,14 +13,14 @@ import type { AimPreview, BoardRenderer } from "./BoardRenderer";
 const S = GAME_SCALE;
 const FRAME = 26;
 
-const BACKGROUNDS: Record<ObstacleMaterial, string> = {
+export const BACKGROUNDS: Record<ObstacleMaterial, string> = {
   moss: "game-background-grass",
   stone: "game-background-stone",
   sandstone: "game-background-sandstone",
 };
 
 /** Obstacle colours per map, chosen to contrast with that map's floor. */
-const MATERIALS: Record<ObstacleMaterial | "rotating" | "installed", { fill: number; light: number; edge: number }> = {
+export const MATERIALS: Record<ObstacleMaterial | "rotating" | "installed", { fill: number; light: number; edge: number }> = {
   moss: { fill: 0xc98b4f, light: 0xedc08a, edge: 0x4f2d12 },
   stone: { fill: 0x8d7a6b, light: 0xc2ae9b, edge: 0x35281f },
   sandstone: { fill: 0x3f8f8a, light: 0x8fd3c9, edge: 0x173f3c },
@@ -28,7 +28,7 @@ const MATERIALS: Record<ObstacleMaterial | "rotating" | "installed", { fill: num
   installed: { fill: PALETTE.sun, light: 0xfff0b3, edge: PALETTE.ink },
 };
 
-const ITEM_ICONS: Record<GameItemType, "gear" | "plus" | "play" | "magnet"> = {
+export const ITEM_ICONS: Record<GameItemType, "gear" | "plus" | "play" | "magnet"> = {
   "stability-lens": "gear",
   "obstacle-kit": "plus",
   "phase-shot": "play",
@@ -36,6 +36,43 @@ const ITEM_ICONS: Record<GameItemType, "gear" | "plus" | "play" | "magnet"> = {
 };
 
 type ObstacleView = { body: Phaser.GameObjects.Graphics; shadow: Phaser.GameObjects.Graphics };
+
+/** Player ring and marble face textures, shared by both board views and the game-over list. */
+export function ensureMarbleTextures(scene: Scene, appearances: MarbleAppearance[]) {
+  PLAYER_COLORS.forEach((color, index) => {
+    const key = `marble-ring-${index}`;
+    if (scene.textures.exists(key)) return;
+    const texture = scene.textures.createCanvas(key, 96, 96);
+    if (!texture) return;
+    const context = texture.getContext();
+    const gradient = context.createRadialGradient(34, 28, 6, 48, 50, 48);
+    gradient.addColorStop(0, hex(shiftColor(color, 0.55)));
+    gradient.addColorStop(0.45, hex(color));
+    gradient.addColorStop(1, hex(PLAYER_COLOR_SHADES[index]));
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(48, 48, 46, 0, Math.PI * 2);
+    context.fill();
+    context.lineWidth = 4;
+    context.strokeStyle = "rgba(61,35,20,0.85)";
+    context.stroke();
+    texture.refresh();
+  });
+  appearances.forEach((appearance, playerIndex) => {
+    const uploadedKey = appearance.kind === "custom" ? `uploaded-marble-${marbleAppearanceTextureId(appearance)}` : undefined;
+    const customImage = uploadedKey && scene.textures.exists(uploadedKey)
+      ? scene.textures.get(uploadedKey).getSourceImage() as CanvasImageSource
+      : undefined;
+    [false, true].forEach((isLion) => {
+      const key = marbleTextureKey(playerIndex, appearance, isLion);
+      if (scene.textures.exists(key)) return;
+      const texture = scene.textures.createCanvas(key, 96, 96);
+      if (!texture) return;
+      texture.getContext().drawImage(createMarbleArtwork(appearance, isLion, customImage), 0, 0);
+      texture.refresh();
+    });
+  });
+}
 
 /** 2D top-down board drawn with Phaser. Owns every board visual, nothing else. */
 export class PhaserBoardRenderer implements BoardRenderer {
@@ -65,7 +102,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     label: Phaser.GameObjects.Text;
   }> = [];
   private phaseThroughIndex: number | null = null;
-  private lastBounceFx = 0;
+  private readonly fxClock = { lastBounce: 0 };
 
   constructor(
     private readonly scene: Scene,
@@ -73,7 +110,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     private readonly boardY: number,
     private readonly appearances: MarbleAppearance[],
   ) {
-    this.createTextures();
+    ensureMarbleTextures(scene, appearances);
     this.drawFrame();
     this.board = scene.add.container(boardX, boardY).setDepth(0);
     this.background = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, BACKGROUNDS.moss).setOrigin(0).setTileScale(1.1);
@@ -99,42 +136,6 @@ export class PhaserBoardRenderer implements BoardRenderer {
   }
 
   /* -------------------------------------------------------------- setup */
-
-  private createTextures() {
-    PLAYER_COLORS.forEach((color, index) => {
-      const key = `marble-ring-${index}`;
-      if (this.scene.textures.exists(key)) return;
-      const texture = this.scene.textures.createCanvas(key, 96, 96);
-      if (!texture) return;
-      const context = texture.getContext();
-      const gradient = context.createRadialGradient(34, 28, 6, 48, 50, 48);
-      gradient.addColorStop(0, hex(shiftColor(color, 0.55)));
-      gradient.addColorStop(0.45, hex(color));
-      gradient.addColorStop(1, hex(PLAYER_COLOR_SHADES[index]));
-      context.fillStyle = gradient;
-      context.beginPath();
-      context.arc(48, 48, 46, 0, Math.PI * 2);
-      context.fill();
-      context.lineWidth = 4;
-      context.strokeStyle = "rgba(61,35,20,0.85)";
-      context.stroke();
-      texture.refresh();
-    });
-    this.appearances.forEach((appearance, playerIndex) => {
-      const uploadedKey = appearance.kind === "custom" ? `uploaded-marble-${marbleAppearanceTextureId(appearance)}` : undefined;
-      const customImage = uploadedKey && this.scene.textures.exists(uploadedKey)
-        ? this.scene.textures.get(uploadedKey).getSourceImage() as CanvasImageSource
-        : undefined;
-      [false, true].forEach((isLion) => {
-        const key = marbleTextureKey(playerIndex, appearance, isLion);
-        if (this.scene.textures.exists(key)) return;
-        const texture = this.scene.textures.createCanvas(key, 96, 96);
-        if (!texture) return;
-        texture.getContext().drawImage(createMarbleArtwork(appearance, isLion, customImage), 0, 0);
-        texture.refresh();
-      });
-    });
-  }
 
   /** Chunky wooden frame around the play field (outside the board container). */
   private drawFrame() {
@@ -401,130 +402,15 @@ export class PhaserBoardRenderer implements BoardRenderer {
   }
 
   playImpact(impact: GameImpact) {
-    const { scene } = this;
-    const color = PLAYER_COLORS[impact.marbleId % PLAYER_COLORS.length];
-    const fx = scene.add.container(impact.x, impact.y);
+    const fx = this.scene.add.container(impact.x, impact.y);
     this.board.add(fx);
-    let life = 500;
-
-    const burst = (count: number, fill: number, distance: number, size: number, duration: number, star = false) => {
-      for (let i = 0; i < count; i += 1) {
-        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
-        const reach = distance * (0.7 + Math.random() * 0.5);
-        const piece = star
-          ? scene.add.star(0, 0, 4, size * 0.35, size, fill).setStrokeStyle(2, PALETTE.ink, 0.5)
-          : scene.add.circle(0, 0, size, fill, 0.9);
-        fx.add(piece);
-        scene.tweens.add({
-          targets: piece,
-          x: Math.cos(angle) * reach,
-          y: Math.sin(angle) * reach,
-          scale: 0.2,
-          alpha: 0,
-          angle: star ? 180 : 0,
-          duration: duration * (0.8 + Math.random() * 0.4),
-          ease: "Cubic.easeOut",
-        });
-      }
-    };
-    const ring = (fill: number, from: number, to: number, duration: number, width = 6) => {
-      const shape = scene.add.circle(0, 0, from * S).setStrokeStyle(width * S, fill, 1);
-      fx.add(shape);
-      scene.tweens.add({ targets: shape, scale: to / from, alpha: 0, duration, ease: "Cubic.easeOut" });
-    };
-
-    switch (impact.kind) {
-      case "bounce": {
-        // Light dust puff, throttled so fast rattles don't pile up objects.
-        const now = scene.time.now;
-        if (now - this.lastBounceFx < 90) { fx.destroy(); return; }
-        this.lastBounceFx = now;
-        burst(4, 0xffffff, 26 * S, 4 * S, 260);
-        life = 320;
-        break;
-      }
-      case "marbleHit": {
-        const flash = scene.add.circle(0, 0, 18 * S, 0xffffff, 0.95);
-        fx.add(flash);
-        scene.tweens.add({ targets: flash, scale: 2, alpha: 0, duration: 160, ease: "Quad.easeOut" });
-        burst(8, color, 60 * S, 9 * S, 360, true);
-        burst(5, 0xffffff, 40 * S, 4 * S, 280);
-        scene.cameras.main.shake(90, 0.003);
-        break;
-      }
-      case "hole": {
-        ring(PALETTE.sun, 24, 70, 520, 7);
-        ring(0xffffff, 18, 46, 380, 4);
-        burst(10, PALETTE.sun, 80 * S, 11 * S, 620, true);
-        burst(6, 0xffffff, 55 * S, 5 * S, 480);
-        if (impact.points) {
-          const label = scene.add.text(0, -24 * S, `+${impact.points}`, {
-            fontFamily: DISPLAY_FONT_FAMILY, fontSize: `${Math.round(38 * S)}px`,
-            color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 9,
-          }).setOrigin(0.5).setScale(0.3);
-          fx.add(label);
-          scene.tweens.add({ targets: label, scale: 1, duration: 220, ease: "Back.easeOut" });
-          scene.tweens.add({ targets: label, y: -95 * S, alpha: 0, delay: 520, duration: 420, ease: "Quad.easeIn" });
-        }
-        life = 1000;
-        break;
-      }
-      case "item": {
-        ring(0xffffff, 16, 50, 420, 5);
-        burst(7, 0xffffff, 55 * S, 8 * S, 420, true);
-        break;
-      }
-    }
-    scene.time.delayedCall(life, () => fx.destroy(true));
+    playImpactEffect(this.scene, fx, impact, this.fxClock);
   }
 
   playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
-    const { scene } = this;
-    const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
-    const shade = PLAYER_COLOR_SHADES[victimIndex % PLAYER_COLOR_SHADES.length];
-    const fx = scene.add.container(point.x, point.y);
+    const fx = this.scene.add.container(point.x, point.y);
     this.board.add(fx);
-
-    // White flash and an expanding shock ring.
-    const flash = scene.add.circle(0, 0, 30 * S, 0xffffff, 0.95);
-    const ring = scene.add.circle(0, 0, 20 * S).setStrokeStyle(8 * S, PALETTE.sun, 1);
-    fx.add([ring, flash]);
-    scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
-    scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
-
-    // Glass shards in the victim's colour fly out, spin and fall away.
-    const shardCount = 16;
-    for (let i = 0; i < shardCount; i += 1) {
-      const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.5;
-      const distance = (90 + Math.random() * 90) * S;
-      const size = (12 + Math.random() * 10) * S;
-      const shard = scene.add.triangle(0, 0, 0, -size, size * 0.8, size * 0.7, -size * 0.8, size * 0.6, i % 3 === 0 ? 0xffffff : i % 2 ? color : shade)
-        .setStrokeStyle(2, PALETTE.ink, 0.6)
-        .setRotation(Math.random() * Math.PI);
-      fx.add(shard);
-      scene.tweens.add({
-        targets: shard,
-        x: Math.cos(angle) * distance,
-        y: Math.sin(angle) * distance + 18 * S,
-        rotation: shard.rotation + (Math.random() - 0.5) * 8,
-        scale: 0.2,
-        alpha: 0,
-        duration: 480 + Math.random() * 220,
-        ease: "Cubic.easeOut",
-      });
-    }
-
-    // Score pop.
-    const label = scene.add.text(0, -10 * S, `+${points}`, {
-      fontFamily: DISPLAY_FONT_FAMILY, fontSize: `${Math.round(36 * S)}px`,
-      color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 8,
-    }).setOrigin(0.5).setScale(0.4);
-    fx.add(label);
-    scene.tweens.add({ targets: label, scale: 1, duration: 160, ease: "Back.easeOut" });
-    scene.tweens.add({ targets: label, y: -70 * S, alpha: 0, delay: 380, duration: 420, ease: "Quad.easeIn" });
-
-    scene.cameras.main.shake(140, 0.006);
-    scene.time.delayedCall(900, () => fx.destroy(true));
+    playCaptureEffect(this.scene, fx, victimIndex, points);
   }
 
   showPlacement(point: { x: number; y: number } | null, valid: boolean) {
@@ -548,6 +434,10 @@ export class PhaserBoardRenderer implements BoardRenderer {
     return { x: x - this.boardX, y: y - this.boardY };
   }
 
+  boardToScreen(point: { x: number; y: number }) {
+    return { x: point.x + this.boardX, y: point.y + this.boardY };
+  }
+
   isInsideBoard(point: { x: number; y: number }) {
     return point.x >= 0 && point.x <= GAME_WIDTH && point.y >= 0 && point.y <= GAME_HEIGHT;
   }
@@ -555,4 +445,125 @@ export class PhaserBoardRenderer implements BoardRenderer {
   destroy() {
     this.board.destroy(true);
   }
+}
+
+export function playImpactEffect(scene: Scene, fx: Phaser.GameObjects.Container, impact: GameImpact, clock: { lastBounce: number }) {
+  const color = PLAYER_COLORS[impact.marbleId % PLAYER_COLORS.length];
+  let life = 500;
+
+  const burst = (count: number, fill: number, distance: number, size: number, duration: number, star = false) => {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+      const reach = distance * (0.7 + Math.random() * 0.5);
+      const piece = star
+        ? scene.add.star(0, 0, 4, size * 0.35, size, fill).setStrokeStyle(2, PALETTE.ink, 0.5)
+        : scene.add.circle(0, 0, size, fill, 0.9);
+      fx.add(piece);
+      scene.tweens.add({
+        targets: piece,
+        x: Math.cos(angle) * reach,
+        y: Math.sin(angle) * reach,
+        scale: 0.2,
+        alpha: 0,
+        angle: star ? 180 : 0,
+        duration: duration * (0.8 + Math.random() * 0.4),
+        ease: "Cubic.easeOut",
+      });
+    }
+  };
+  const ring = (fill: number, from: number, to: number, duration: number, width = 6) => {
+    const shape = scene.add.circle(0, 0, from * S).setStrokeStyle(width * S, fill, 1);
+    fx.add(shape);
+    scene.tweens.add({ targets: shape, scale: to / from, alpha: 0, duration, ease: "Cubic.easeOut" });
+  };
+
+  switch (impact.kind) {
+    case "bounce": {
+      // Light dust puff, throttled so fast rattles don't pile up objects.
+      const now = scene.time.now;
+      if (now - clock.lastBounce < 90) { fx.destroy(); return; }
+      clock.lastBounce = now;
+      burst(4, 0xffffff, 26 * S, 4 * S, 260);
+      life = 320;
+      break;
+    }
+    case "marbleHit": {
+      const flash = scene.add.circle(0, 0, 18 * S, 0xffffff, 0.95);
+      fx.add(flash);
+      scene.tweens.add({ targets: flash, scale: 2, alpha: 0, duration: 160, ease: "Quad.easeOut" });
+      burst(8, color, 60 * S, 9 * S, 360, true);
+      burst(5, 0xffffff, 40 * S, 4 * S, 280);
+      scene.cameras.main.shake(90, 0.003);
+      break;
+    }
+    case "hole": {
+      ring(PALETTE.sun, 24, 70, 520, 7);
+      ring(0xffffff, 18, 46, 380, 4);
+      burst(10, PALETTE.sun, 80 * S, 11 * S, 620, true);
+      burst(6, 0xffffff, 55 * S, 5 * S, 480);
+      if (impact.points) {
+        const label = scene.add.text(0, -24 * S, `+${impact.points}`, {
+          fontFamily: DISPLAY_FONT_FAMILY, fontSize: `${Math.round(38 * S)}px`,
+          color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 9,
+        }).setOrigin(0.5).setScale(0.3);
+        fx.add(label);
+        scene.tweens.add({ targets: label, scale: 1, duration: 220, ease: "Back.easeOut" });
+        scene.tweens.add({ targets: label, y: -95 * S, alpha: 0, delay: 520, duration: 420, ease: "Quad.easeIn" });
+      }
+      life = 1000;
+      break;
+    }
+    case "item": {
+      ring(0xffffff, 16, 50, 420, 5);
+      burst(7, 0xffffff, 55 * S, 8 * S, 420, true);
+      break;
+    }
+  }
+  scene.time.delayedCall(life, () => fx.destroy(true));
+}
+
+export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number) {
+  const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
+  const shade = PLAYER_COLOR_SHADES[victimIndex % PLAYER_COLOR_SHADES.length];
+
+  // White flash and an expanding shock ring.
+  const flash = scene.add.circle(0, 0, 30 * S, 0xffffff, 0.95);
+  const ring = scene.add.circle(0, 0, 20 * S).setStrokeStyle(8 * S, PALETTE.sun, 1);
+  fx.add([ring, flash]);
+  scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
+  scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
+
+  // Glass shards in the victim's colour fly out, spin and fall away.
+  const shardCount = 16;
+  for (let i = 0; i < shardCount; i += 1) {
+    const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.5;
+    const distance = (90 + Math.random() * 90) * S;
+    const size = (12 + Math.random() * 10) * S;
+    const shard = scene.add.triangle(0, 0, 0, -size, size * 0.8, size * 0.7, -size * 0.8, size * 0.6, i % 3 === 0 ? 0xffffff : i % 2 ? color : shade)
+      .setStrokeStyle(2, PALETTE.ink, 0.6)
+      .setRotation(Math.random() * Math.PI);
+    fx.add(shard);
+    scene.tweens.add({
+      targets: shard,
+      x: Math.cos(angle) * distance,
+      y: Math.sin(angle) * distance + 18 * S,
+      rotation: shard.rotation + (Math.random() - 0.5) * 8,
+      scale: 0.2,
+      alpha: 0,
+      duration: 480 + Math.random() * 220,
+      ease: "Cubic.easeOut",
+    });
+  }
+
+  // Score pop.
+  const label = scene.add.text(0, -10 * S, `+${points}`, {
+    fontFamily: DISPLAY_FONT_FAMILY, fontSize: `${Math.round(36 * S)}px`,
+    color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 8,
+  }).setOrigin(0.5).setScale(0.4);
+  fx.add(label);
+  scene.tweens.add({ targets: label, scale: 1, duration: 160, ease: "Back.easeOut" });
+  scene.tweens.add({ targets: label, y: -70 * S, alpha: 0, delay: 380, duration: 420, ease: "Quad.easeIn" });
+
+  scene.cameras.main.shake(140, 0.006);
+  scene.time.delayedCall(900, () => fx.destroy(true));
 }

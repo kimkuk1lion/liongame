@@ -26,7 +26,7 @@ import {
   type IconKind,
 } from "../uiKit";
 import { PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, TYPE, hex, shiftColor } from "../theme";
-import { PhaserBoardRenderer } from "../render/PhaserBoardRenderer";
+import { createBoardRenderer } from "../render/boardViews";
 import type { AimQuality, BoardRenderer } from "../render/BoardRenderer";
 
 type GameLaunchData = {
@@ -205,7 +205,7 @@ export class Game extends Scene {
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
     drawSavannaBackdrop(this, { sun: false });
-    const renderer: BoardRenderer = new PhaserBoardRenderer(this, boardX, boardY, this.marbleAppearances);
+    const renderer: BoardRenderer = createBoardRenderer(this, boardX, boardY, this.marbleAppearances);
 
     /* ---------------------------------------------------------- scorecards */
     const playerCount = this.initialPlayerCount;
@@ -553,6 +553,7 @@ export class Game extends Scene {
       },
     );
     if (import.meta.env.DEV) (this as unknown as { debugSystem: System }).debugSystem = system;
+    if (import.meta.env.DEV) (this as unknown as { debugRenderer: BoardRenderer }).debugRenderer = renderer;
     const advanceObstacleRotation = (_time: number, delta: number) => {
       system.advanceRotatingObstacles(delta);
     };
@@ -915,18 +916,20 @@ export class Game extends Scene {
       dragOrigin = origin;
       dragStartedAt = performance.now();
       timingMeter.setVisible(true);
-      const dragProxy = {
-        x: boardX + origin.x,
-        y: boardY + origin.y,
-      };
+      // Pull back on the board, converted to the screen each frame (the 3D view is tilted).
+      const pull = { x: origin.x, y: origin.y };
+      const dragProxy = renderer.boardToScreen(pull);
       lastPointer = dragProxy;
       this.tweens.add({
-        targets: dragProxy,
-        x: boardX + origin.x - shot.directionX,
-        y: boardY + origin.y - shot.directionY,
+        targets: pull,
+        x: origin.x - shot.directionX,
+        y: origin.y - shot.directionY,
         duration: 620,
         ease: "Sine.easeInOut",
-        onUpdate: () => showDrag(dragProxy, shot.spreadRadians),
+        onUpdate: () => {
+          Object.assign(dragProxy, renderer.boardToScreen(pull));
+          showDrag(dragProxy, shot.spreadRadians);
+        },
         onComplete: () => {
           computerAnimating = false;
           dragOrigin = null;
