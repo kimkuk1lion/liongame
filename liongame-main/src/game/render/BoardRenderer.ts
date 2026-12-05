@@ -28,6 +28,8 @@ export interface BoardRenderer {
   updateObstacleRotations(obstacles: readonly MapObstacle[]): void;
   /** Marks the marble that is phasing through obstacles this shot. */
   setPhaseThrough(marbleIndex: number | null): void;
+  /** Hides a marble while the start intro carries it to its spot (takes effect on the next render). */
+  setMarbleHidden(marbleIndex: number, hidden: boolean): void;
   /** Show the magnet's pull area around its target while a magnet shot rolls (null hides it). */
   setMagnetTarget(point: { x: number; y: number } | null): void;
   showAim(aim: AimPreview): void;

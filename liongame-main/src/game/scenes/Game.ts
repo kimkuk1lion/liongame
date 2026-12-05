@@ -1,4 +1,4 @@
-import { Scene } from "phaser";
+import { Curves, Math as PhaserMath, Scene } from "phaser";
 import { GAME_TOP_MARGIN, GAME_WIDTH, GAME_WINDOW_WIDTH } from "../../constants";
 import { clearSavedProgress, createTurnOrder, System, type RenderArgs } from "../../system";
 import type { AiDifficulty } from "../ai";
@@ -967,7 +967,8 @@ export class Game extends Scene {
     system.render();
     this.events.once("shutdown", () => renderer.destroy());
     if (introActive) {
-      this.playTurnRace(turnOrder, () => {
+      const spawns = system.getOnlineSnapshot().marbles.map((marble) => ({ x: marble.x, y: marble.y }));
+      this.playTurnLottery(turnOrder, renderer, spawns, () => system.render(), () => {
         introActive = false;
         playSoundEffect("turn");
         // Let a computer player whose turn it is start now.
@@ -978,88 +979,153 @@ export class Game extends Scene {
   }
 
   /**
-   * Short marble race that shows the turn order. The order is already decided;
-   * finishing place = turn position. Tapping skips it.
+   * Lottery-style start: the marbles tumble inside a glass ball, then drop one by one
+   * down a chute and jump to their spots. Drop order = turn order (already decided,
+   * so every device shows the same). Tapping skips it.
    */
-  private playTurnRace(order: number[], onDone: () => void) {
+  private playTurnLottery(order: number[], renderer: BoardRenderer, spawns: Array<{ x: number; y: number }>, redraw: () => void, onDone: () => void) {
     const count = order.length;
     const layer = this.add.container(0, 0).setDepth(450);
-    const laneGap = 150;
-    const panelHeight = count * laneGap + 250;
-    const top = 900 - panelHeight / 2;
-    const startX = CX - 330;
-    const finishX = CX + 250;
-    const scrim = addScrim(this, 0.55);
+    const scrim = addScrim(this, 0.35);
     layer.add(scrim);
-    layer.add(addPanel(this, CX, 900, 960, panelHeight, { fill: PALETTE.paper, radius: 60 }));
-    layer.add(addText(this, CX, top + 90, "누가 먼저 칠까?", { size: TYPE.h2, display: true }));
-    const finishLine = this.add.graphics();
-    const lineTop = top + 160;
-    const lineBottom = lineTop + count * laneGap - 30;
-    for (let row = 0; row * 20 < lineBottom - lineTop; row += 1) {
-      for (let column = 0; column < 2; column += 1) {
-        finishLine.fillStyle((row + column) % 2 ? PALETTE.ink : PALETTE.white, 1)
-          .fillRect(finishX + 40 + column * 20, lineTop + row * 20, 20, Math.min(20, lineBottom - lineTop - row * 20));
-      }
+    const center = { x: CX, y: 560 };
+    const radius = 200;
+    const title = addText(this, CX, 300, "누가 먼저 칠까?", {
+      size: TYPE.h2, display: true, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 12,
+    });
+    const hint = addText(this, CX, 1740, "탭하면 건너뛰기", { size: TYPE.small, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 8 });
+
+    // Chute: from the bottom of the ball, zig-zagging down.
+    const hole = { x: center.x, y: center.y + radius - 34 };
+    const chutePoints = [
+      new PhaserMath.Vector2(hole.x, hole.y),
+      new PhaserMath.Vector2(center.x, center.y + radius + 60),
+      new PhaserMath.Vector2(center.x + 230, center.y + radius + 150),
+      new PhaserMath.Vector2(center.x - 230, center.y + radius + 290),
+      new PhaserMath.Vector2(center.x, center.y + radius + 400),
+    ];
+    const chute = new Curves.Spline(chutePoints);
+    const chuteEnd = chutePoints[chutePoints.length - 1];
+    const tube = this.add.graphics();
+    const tubePoints = chute.getPoints(80);
+    tube.lineStyle(84, PALETTE.ink, 0.55).strokePoints(tubePoints);
+    tube.lineStyle(70, PALETTE.white, 0.4).strokePoints(tubePoints);
+    tube.lineStyle(10, PALETTE.white, 0.7).strokePoints(tubePoints.map((p) => ({ x: p.x - 18, y: p.y - 6 })));
+
+    // Glass ball on a gold stand.
+    const stand = this.add.graphics();
+    stand.fillStyle(PALETTE.sun, 1).fillRoundedRect(center.x - 120, center.y + radius - 40, 240, 70, 24);
+    stand.lineStyle(6, PALETTE.ink, 1).strokeRoundedRect(center.x - 120, center.y + radius - 40, 240, 70, 24);
+    const glassBack = this.add.graphics();
+    glassBack.fillStyle(PALETTE.white, 0.22).fillCircle(center.x, center.y, radius);
+    const glassFront = this.add.graphics();
+    glassFront.lineStyle(10, PALETTE.white, 0.95).strokeCircle(center.x, center.y, radius);
+    glassFront.lineStyle(5, PALETTE.ink, 0.7).strokeCircle(center.x, center.y, radius + 7);
+    glassFront.lineStyle(16, PALETTE.white, 0.55).beginPath()
+      .arc(center.x, center.y, radius - 34, Math.PI * 1.08, Math.PI * 1.42).strokePath();
+    glassFront.fillStyle(PALETTE.white, 0.75).fillCircle(center.x - 92, center.y - 118, 12);
+    layer.add([tube, stand, glassBack]);
+
+    type Ball = { view: Phaser.GameObjects.Container; phase: number; speed: number; mode: "mix" | "drop" | "done" };
+    const balls: Ball[] = [];
+    for (let player = 0; player < count; player += 1) {
+      const view = this.add.container(center.x, center.y);
+      view.add([
+        this.add.image(0, 0, `marble-ring-${player % PLAYER_COLORS.length}`).setDisplaySize(84, 84),
+        this.add.image(0, 0, marbleTextureKey(player, this.marbleAppearances[player], false)).setDisplaySize(66, 66),
+      ]);
+      layer.add(view);
+      balls.push({ view, phase: (player / count) * Math.PI * 2, speed: 2.2 + player * 0.45, mode: "mix" });
     }
-    const hint = addText(this, CX, top + panelHeight - 60, "탭하면 건너뛰기", { size: TYPE.small, bold: false, color: PALETTE.inkSoft });
+    layer.add([glassFront, title, hint]);
+    for (const player of order) renderer.setMarbleHidden(player, true);
+    redraw();
+
+    const started = this.time.now;
+    const tumble = () => {
+      const t = (this.time.now - started) / 1000;
+      balls.forEach((ball, index) => {
+        if (ball.mode !== "mix") return;
+        const direction = index % 2 ? -1 : 1;
+        const angle = ball.phase + t * ball.speed * direction;
+        const r = (radius - 52) * (0.45 + 0.55 * Math.abs(Math.sin(t * 1.7 + index * 1.3)));
+        ball.view.setPosition(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r * 0.9);
+        ball.view.setRotation(t * ball.speed * 2 * direction);
+      });
+    };
+    this.events.on("update", tumble);
 
     let finished = false;
-    const rolls: object[] = [];
+    const counters: object[] = [];
     const finish = () => {
       if (finished) return;
       finished = true;
-      rolls.forEach((roll) => this.tweens.killTweensOf(roll));
+      this.events.off("update", tumble);
+      counters.forEach((counter) => this.tweens.killTweensOf(counter));
+      for (const player of order) renderer.setMarbleHidden(player, false);
+      redraw();
       this.tweens.add({ targets: layer, alpha: 0, duration: 220, onComplete: () => layer.destroy(true) });
       onDone();
     };
     scrim.on("pointerup", finish);
+    this.events.once("shutdown", () => this.events.off("update", tumble));
 
-    const eases = ["Cubic.easeIn", "Sine.easeInOut", "Quad.easeOut", "Expo.easeOut"];
+    const land = (player: number, place: number) => {
+      const spot = renderer.boardToScreen(spawns[player]);
+      renderer.setMarbleHidden(player, false);
+      redraw();
+      playSoundEffect("hole");
+      const ring = this.add.circle(spot.x, spot.y, 30).setStrokeStyle(8, PLAYER_COLORS[player % PLAYER_COLORS.length], 1);
+      layer.add(ring);
+      this.tweens.add({ targets: ring, scale: 2.4, alpha: 0, duration: 500, onComplete: () => ring.destroy() });
+      const badge = this.add.container(spot.x, spot.y - 64);
+      const disc = this.add.graphics();
+      disc.fillStyle(place === 0 ? PALETTE.sun : PALETTE.white, 1).fillCircle(0, 0, 32);
+      disc.lineStyle(5, PALETTE.ink, 0.92).strokeCircle(0, 0, 32);
+      badge.add([disc, addText(this, 0, -2, `${place + 1}`, { size: TYPE.h2, display: true })]);
+      badge.setScale(0);
+      layer.add(badge);
+      this.tweens.add({ targets: badge, scale: 1, duration: 260, ease: "Back.easeOut" });
+      if (place === count - 1) {
+        title.setText(`${this.playerName(order[0])}부터 시작!`);
+        hint.setVisible(false);
+        this.time.delayedCall(1000, finish);
+      }
+    };
 
-    for (let player = 0; player < count; player += 1) {
-      const y = lineTop + player * laneGap + 50;
-      const color = PLAYER_COLORS[player % PLAYER_COLORS.length];
-      const track = this.add.graphics();
-      track.fillStyle(PALETTE.sand, 1).fillRoundedRect(CX - 420, y - 52, 840, 104, 52);
-      track.fillStyle(color, 0.28).fillRoundedRect(CX - 420, y - 52, 840, 104, 52);
-      track.lineStyle(5, PALETTE.ink, 0.85).strokeRoundedRect(CX - 420, y - 52, 840, 104, 52);
-      layer.add(track);
-      const ring = this.add.image(startX, y, `marble-ring-${player % PLAYER_COLORS.length}`).setDisplaySize(96, 96);
-      const art = this.add.image(startX, y, marbleTextureKey(player, this.marbleAppearances[player], false)).setDisplaySize(76, 76);
-      layer.add([ring, art]);
-      const place = order.indexOf(player);
-      const roll = { x: startX };
-      rolls.push(roll);
-      this.tweens.add({
-        targets: roll,
-        x: finishX,
-        delay: 250,
-        duration: 1300 + place * 330,
-        ease: eases[(player + place) % eases.length],
-        onUpdate: () => {
-          ring.setX(roll.x);
-          art.setX(roll.x).setRotation((roll.x - startX) / 38);
-        },
-        onComplete: () => {
-          if (finished) return;
-          playSoundEffect("hole");
-          const badge = this.add.container(finishX + 120, y);
-          const disc = this.add.graphics();
-          disc.fillStyle(place === 0 ? PALETTE.sun : PALETTE.white, 1).fillCircle(0, 0, 40);
-          disc.lineStyle(5, PALETTE.ink, 0.92).strokeCircle(0, 0, 40);
-          badge.add([disc, addText(this, 0, -2, `${place + 1}`, { size: TYPE.title, display: true })]);
-          badge.setScale(0);
-          layer.add(badge);
-          this.tweens.add({ targets: badge, scale: 1, duration: 260, ease: "Back.easeOut" });
-          if (place === count - 1) {
-            hint.setText(`${this.playerName(order[0])}부터 시작!`).setColor(hex(PALETTE.ink)).setFontStyle("bold");
-            this.time.delayedCall(900, finish);
-          }
-        },
+    order.forEach((player, place) => {
+      this.time.delayedCall(1500 + place * 700, () => {
+        if (finished) return;
+        const ball = balls[player];
+        ball.mode = "drop";
+        playSoundEffect("ui");
+        const spot = renderer.boardToScreen(spawns[player]);
+        const path = new Curves.Path(ball.view.x, ball.view.y);
+        path.lineTo(hole.x, hole.y);
+        path.add(chute);
+        path.quadraticBezierTo(spot.x, spot.y, (chuteEnd.x + spot.x) / 2, Math.min(chuteEnd.y, spot.y) - 140);
+        const counter = { t: 0 };
+        counters.push(counter);
+        const point = new PhaserMath.Vector2();
+        this.tweens.add({
+          targets: counter,
+          t: 1,
+          duration: 1300,
+          ease: "Sine.easeIn",
+          onUpdate: () => {
+            path.getPoint(counter.t, point);
+            ball.view.setPosition(point.x, point.y).setRotation(counter.t * 18);
+            ball.view.setScale(1 - counter.t * 0.35);
+          },
+          onComplete: () => {
+            if (finished) return;
+            ball.mode = "done";
+            ball.view.setVisible(false);
+            land(player, place);
+          },
+        });
       });
-    }
-    layer.add([finishLine, hint]);
+    });
   }
 
   private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {

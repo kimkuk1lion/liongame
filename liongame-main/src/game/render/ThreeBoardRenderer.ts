@@ -180,6 +180,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
   private readonly magnetWave: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 
   private marbles: MarbleView[] = [];
+  private readonly hiddenMarbles = new Set<number>();
   private marbleTextures = new Map<string, THREE.Texture>();
   private obstacleViews: ObstacleView[] = [];
   private installedViews: ObstacleView[] = [];
@@ -668,7 +669,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
       const view = this.marbles[index];
       if (!view) return;
       const myTurn = index === state.turn && state.state !== "game_over";
-      if (myTurn && marble.alive) {
+      if (myTurn && marble.alive && !this.hiddenMarbles.has(index)) {
         const playerColor = PLAYER_COLORS[index % PLAYER_COLORS.length];
         this.turnRing.visible = true;
         this.turnRing.position.x = wx(marble.x);
@@ -692,7 +693,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
           this.targetRing.material.color.set(playerColor);
         }
       }
-      view.group.visible = marble.alive;
+      view.group.visible = marble.alive && !this.hiddenMarbles.has(index);
       if (!marble.alive) {
         view.last = null;
         return;
@@ -725,6 +726,11 @@ export class ThreeBoardRenderer implements BoardRenderer {
   setMagnetTarget(point: { x: number; y: number } | null) {
     this.magnet.visible = Boolean(point);
     if (point) this.magnet.position.set(wx(point.x), 1.4, wz(point.y));
+  }
+
+  setMarbleHidden(marbleIndex: number, hidden: boolean) {
+    if (hidden) this.hiddenMarbles.add(marbleIndex);
+    else this.hiddenMarbles.delete(marbleIndex);
   }
 
   setPhaseThrough(marbleIndex: number | null) {

@@ -115,6 +115,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     label: Phaser.GameObjects.Text;
   }> = [];
   private phaseThroughIndex: number | null = null;
+  private readonly hiddenMarbles = new Set<number>();
   private readonly fxClock = { lastBounce: 0 };
 
   constructor(
@@ -339,7 +340,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
       const view = this.marbles[index];
       if (!view) return;
       const myTurn = index === state.turn && state.state !== "game_over";
-      if (myTurn && marble.alive) {
+      if (myTurn && marble.alive && !this.hiddenMarbles.has(index)) {
         const color = PLAYER_COLORS[index % PLAYER_COLORS.length];
         this.turnRing.setVisible(true).setPosition(marble.x, marble.y).setStrokeStyle(6 * S, marble.lion ? PALETTE.sun : color, 1);
         if (state.state === "wait_move") {
@@ -373,6 +374,8 @@ export class PhaserBoardRenderer implements BoardRenderer {
       const lion = marble.lion && marble.alive;
       view.mane.setVisible(lion).setPosition(marble.x, marble.y);
       view.crown.setVisible(lion).setPosition(marble.x, marble.y - 30 * S);
+      if (this.hiddenMarbles.has(index)) [view.shadow, view.ring, view.art, view.label, view.mane, view.crown].forEach((part) => part.setAlpha(0));
+      else [view.mane, view.crown].forEach((part) => part.setAlpha(1));
     });
     this.updateReady();
   }
@@ -392,6 +395,11 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.board.addAt(field, this.board.getIndex(this.marbleLayer));
     scene.tweens.add({ targets: wave, scale: 0.2, alpha: 0, duration: 700, repeat: -1, ease: "Quad.easeIn" });
     this.magnetField = field;
+  }
+
+  setMarbleHidden(marbleIndex: number, hidden: boolean) {
+    if (hidden) this.hiddenMarbles.add(marbleIndex);
+    else this.hiddenMarbles.delete(marbleIndex);
   }
 
   setPhaseThrough(marbleIndex: number | null) {
