@@ -595,7 +595,7 @@ export class Lobby extends Scene {
       return;
     }
     const name = await gamePrompt("온라인 대기실과 점수판에 표시할 이름이에요. (최대 16자)", {
-      title: "이름 바꾸기", value: profile.name, maxLength: 16, okLabel: "다음",
+      title: "닉네임 바꾸기", value: profile.name, maxLength: 16, okLabel: "저장",
     });
     if (name === null) return;
     const normalizedName = name.trim().slice(0, 16);
@@ -603,22 +603,17 @@ export class Lobby extends Scene {
       void gameAlert("이름을 한 글자 이상 입력해 주세요.");
       return;
     }
-    const selection = await gameChoose("프로필 동물", ANIMAL_MARBLE_OPTIONS.map((animal) => ({
-      label: `${animal.emoji} ${animal.name}`, tone: animal.emoji === profile.avatar ? "gold" as const : undefined,
-    })), { message: "점수판에 보일 동물을 골라 주세요.", cancelLabel: "취소" });
-    if (selection === null) return;
-    const avatar = ANIMAL_MARBLE_OPTIONS[selection]?.emoji;
-    if (!avatar) return;
+    // The profile picture is the player's marble, so the name is all this changes.
     const updatedProfile = {
       name: normalizedName,
-      avatar,
+      avatar: profile.avatar,
       boxImage: profile.boxImage,
       boxBackgroundImage: profile.boxBackgroundImage,
     };
     const saved = await saveSignedInPlayerProfile(updatedProfile);
     if (saved) this.playerProfile = updatedProfile;
     void gameAlert(saved
-      ? `${avatar} ${normalizedName} 프로필을 계정에 저장했습니다.`
+      ? `닉네임을 "${normalizedName}"(으)로 바꿨어요.`
       : "프로필을 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.");
     if (saved) void this.showProfileCustomization();
   }
@@ -705,7 +700,7 @@ export class Lobby extends Scene {
   /** The profile card's own tap: pick which part of the profile to change. */
   private async chooseProfileChange() {
     const choice = await gameChoose("프로필 바꾸기", [
-      { label: "이름 · 프로필 동물" },
+      { label: "닉네임" },
       { label: "박스 배경" },
     ], { message: "무엇을 바꿀까요?", cancelLabel: "취소" });
     if (choice === 0) void this.editPlayerProfile();
