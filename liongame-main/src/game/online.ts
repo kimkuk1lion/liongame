@@ -40,19 +40,33 @@ export type OnlineRestartInfo = {
 
 type PresenceMember = OnlinePlayer & { presence_ref?: string };
 
+/** Map and obstacle choice the host picked when creating the room. */
+export type OnlineRoomSettings = {
+  mapIndex: number;
+  obstaclesEnabled: boolean;
+};
+
 export type OnlineRoomListing = {
   code: string;
   title: string;
   hasPassword: boolean;
   playerCount: number;
+  /** Missing for rooms made by older clients. */
+  settings?: OnlineRoomSettings;
 };
 
 type DirectoryMember = {
   playerId: string;
   roomCode?: string | null;
-  roomListing?: { code: string; title: string; hasPassword: boolean; status: "waiting" | "playing" };
+  roomListing?: { code: string; title: string; hasPassword: boolean; settings?: OnlineRoomSettings; status: "waiting" | "playing" };
   presence_ref?: string;
 };
+
+function isRoomSettings(value: unknown): value is OnlineRoomSettings {
+  if (!value || typeof value !== "object") return false;
+  const settings = value as Partial<OnlineRoomSettings>;
+  return Number.isInteger(settings.mapIndex) && settings.mapIndex! >= 0 && typeof settings.obstaclesEnabled === "boolean";
+}
 
 export function isOnlineConfigured() {
   return isSupabaseConfigured();
@@ -107,6 +121,7 @@ export class OnlineDirectory {
         title: listing.title,
         hasPassword: listing.hasPassword,
         playerCount,
+        settings: isRoomSettings(listing.settings) ? listing.settings : undefined,
       });
     });
     return [...listings.values()].sort((a, b) => a.title.localeCompare(b.title));
@@ -156,16 +171,24 @@ export class OnlineRoom {
     readonly isHost: boolean,
     readonly title: string,
     readonly hasPassword: boolean,
+    readonly settings: OnlineRoomSettings | undefined,
     private readonly password: string,
     private readonly appearance: MarbleAppearance,
     private readonly profile: PlayerProfile,
   ) {}
 
-  static async create(title: string, password: string, directory: OnlineDirectory, appearance: MarbleAppearance, profile: PlayerProfile) {
-    const room = new OnlineRoom(createRoomCode(), true, title, Boolean(password), password, appearance, profile);
+  static async create(
+    title: string,
+    password: string,
+    settings: OnlineRoomSettings,
+    directory: OnlineDirectory,
+    appearance: MarbleAppearance,
+    profile: PlayerProfile,
+  ) {
+    const room = new OnlineRoom(createRoomCode(), true, title, Boolean(password), settings, password, appearance, profile);
     room.directory = directory;
     await room.connect();
-    await directory.setRoom(room.code, { code: room.code, title, hasPassword: Boolean(password), playerCount: 1 });
+    await directory.setRoom(room.code, { code: room.code, title, hasPassword: Boolean(password), playerCount: 1, settings });
     return room;
   }
 
@@ -174,7 +197,7 @@ export class OnlineRoom {
     if (!/^[A-HJ-NP-Z2-9]{8}$/.test(normalizedCode)) {
       throw new Error("방 코드는 영문 대문자와 숫자 8자리입니다.");
     }
-    const room = new OnlineRoom(normalizedCode, false, listing.title, listing.hasPassword, password, appearance, profile);
+    const room = new OnlineRoom(normalizedCode, false, listing.title, listing.hasPassword, listing.settings, password, appearance, profile);
     room.directory = directory;
     await room.connect();
     await new Promise((resolve) => window.setTimeout(resolve, 450));

@@ -9,6 +9,7 @@ import {
   OnlineRoom,
   type OnlinePlayer,
   type OnlineRoomListing,
+  type OnlineRoomSettings,
   type OnlineStartInfo,
 } from "../online";
 import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
@@ -182,11 +183,7 @@ export class Lobby extends Scene {
     this.button(CX, 1118, 860, 176, "온라인 대전", () => this.showOnline(), {
       tone: "secondary", size: TYPE.h2, subtitle: "방을 만들거나 참여하기", icon: "globe", iconSize: 74, radius: 46,
     });
-    const map = GAME_MAPS[this.selectedMap];
-    this.button(CX - 222, 1316, 416, 152, `맵 · ${map.name}`, () => this.showMap(), {
-      tone: "gold", size: TYPE.title, subtitle: this.obstaclesEnabled ? "방해물 있음" : "방해물 없음", icon: "map", iconSize: 58,
-    });
-    this.button(CX + 222, 1316, 416, 152, "게임 방법", () => openGameGuide(this), {
+    this.button(CX, 1316, 860, 152, "게임 방법", () => openGameGuide(this), {
       tone: "gold", size: TYPE.title, subtitle: "조작 · 점수 · 아이템", icon: "book", iconSize: 58,
     });
 
@@ -1122,7 +1119,8 @@ export class Lobby extends Scene {
       drawIcon(icons, "lock", left + 24, y - 6, 46, PALETTE.inkSoft);
       titleX += 62;
     }
-    fitText(this.text(titleX, y - 6, listing.title, { size: TYPE.title, originX: 0 }), 520);
+    fitText(this.text(titleX, y - 26, listing.title, { size: TYPE.title, originX: 0 }), 520);
+    this.text(left, y + 32, this.describeRoomSettings(listing.settings), { size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0 });
     const badgeX = CX + CONTENT_WIDTH / 2 - 250;
     icons.fillStyle(full ? 0xcab79a : PALETTE.teal, 1).fillRoundedRect(badgeX - 70, y - 38, 140, 64, 32)
       .lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(badgeX - 70, y - 38, 140, 64, 32);
@@ -1144,13 +1142,25 @@ export class Lobby extends Scene {
     panel.innerHTML = `
       <form id="room-create-form">
         <h2 id="room-form-title" style="text-align:center">방 만들기</h2>
-        <p class="lg-sub" style="text-align:center">친구에게 보여 줄 방 제목을 정해 주세요</p>
+        <p class="lg-sub" style="text-align:center">방 제목과 함께 할 맵을 정해 주세요</p>
         <label class="lg-label" for="room-title">방 제목</label>
         <input class="lg-input" id="room-title" name="title" type="text" minlength="2" maxlength="24" required
           placeholder="예: 사자 구슬 한 판!" autocomplete="off">
         <label class="lg-check" for="room-password-enabled">
           <input id="room-password-enabled" type="checkbox">
           비밀번호 걸기
+        </label>
+        <span class="lg-label" id="room-map-label">맵</span>
+        <div class="lg-seg" role="radiogroup" aria-labelledby="room-map-label">
+          ${GAME_MAPS.map((map, index) => `
+          <label class="lg-seg-item">
+            <input type="radio" name="room-map" value="${index}"${index === this.selectedMap ? " checked" : ""}>
+            <span>${map.name}</span>
+          </label>`).join("")}
+        </div>
+        <label class="lg-check" for="room-obstacles">
+          <input id="room-obstacles" type="checkbox"${this.obstaclesEnabled ? " checked" : ""}>
+          방해물 넣기
         </label>
         <div id="room-password-row" hidden>
           <label class="lg-label" for="room-password">방 비밀번호</label>
@@ -1187,6 +1197,9 @@ export class Lobby extends Scene {
       event.preventDefault();
       const title = titleInput.value.trim();
       const password = passwordEnabled.checked ? passwordInput.value.trim() : "";
+      const checkedMap = panel.querySelector<HTMLInputElement>('input[name="room-map"]:checked');
+      const mapIndex = Math.max(0, Math.min(GAME_MAPS.length - 1, Number(checkedMap?.value ?? this.selectedMap) || 0));
+      const obstaclesEnabled = panel.querySelector<HTMLInputElement>("#room-obstacles")!.checked;
       if (title.length < 2 || title.length > 24) {
         message.textContent = "방 제목은 2~24자로 입력해 주세요.";
         titleInput.focus();
@@ -1197,13 +1210,18 @@ export class Lobby extends Scene {
         passwordInput.focus();
         return;
       }
-      void this.createOnlineRoom(title, password, message, submitButton);
+      this.selectedMap = mapIndex;
+      this.obstaclesEnabled = obstaclesEnabled;
+      saveMapSelection(mapIndex);
+      saveObstaclesEnabled(obstaclesEnabled);
+      void this.createOnlineRoom(title, password, { mapIndex, obstaclesEnabled }, message, submitButton);
     });
   }
 
   private async createOnlineRoom(
     title: string,
     password: string,
+    settings: OnlineRoomSettings,
     message: HTMLElement,
     submitButton: HTMLButtonElement,
   ) {
@@ -1216,7 +1234,7 @@ export class Lobby extends Scene {
     submitButton.textContent = "만드는 중…";
     try {
       const profile = await this.getCurrentPlayerProfile();
-      this.onlineRoom = await OnlineRoom.create(title, password, this.onlineDirectory, this.marbleAppearance, profile);
+      this.onlineRoom = await OnlineRoom.create(title, password, settings, this.onlineDirectory, this.marbleAppearance, profile);
       this.showWaitingRoom();
     } catch (error) {
       message.textContent = error instanceof Error ? error.message : "방을 만들지 못했습니다. 다시 시도해 주세요.";
@@ -1247,6 +1265,19 @@ export class Lobby extends Scene {
       this.onlineMessage = error instanceof Error ? error.message : "방에 참가하지 못했습니다.";
       this.showOnline();
     }
+  }
+
+  /** Room settings from the listing, clamped to known maps; old rooms fall back to this device's choice. */
+  private resolveRoomSettings(settings: OnlineRoomSettings | undefined): OnlineRoomSettings {
+    if (!settings) return { mapIndex: this.selectedMap, obstaclesEnabled: this.obstaclesEnabled };
+    const mapIndex = settings.mapIndex >= 0 && settings.mapIndex < GAME_MAPS.length ? settings.mapIndex : 0;
+    return { mapIndex, obstaclesEnabled: settings.obstaclesEnabled };
+  }
+
+  private describeRoomSettings(settings: OnlineRoomSettings | undefined) {
+    if (!settings) return "맵 정보 없음";
+    const { mapIndex, obstaclesEnabled } = this.resolveRoomSettings(settings);
+    return `${GAME_MAPS[mapIndex].name} 맵 · ${obstaclesEnabled ? "방해물 있음" : "방해물 없음"}`;
   }
 
   private async getCurrentPlayerProfile(): Promise<PlayerProfile> {
@@ -1280,7 +1311,7 @@ export class Lobby extends Scene {
     const icons = this.keep(this.add.graphics());
     if (room.hasPassword) drawIcon(icons, "lock", CX - CONTENT_WIDTH / 2 + 80, 320, 50, PALETTE.inkSoft);
     fitText(this.text(CX, 320, room.title, { size: TYPE.h2 }), 720);
-    this.text(CX, 384, room.hasPassword ? "비밀번호 방 · 비밀번호는 따로 알려 주세요" : "공개 방 · 누구나 참가할 수 있어요", {
+    this.text(CX, 384, `${this.describeRoomSettings(room.settings)} · ${room.hasPassword ? "비밀번호 방" : "공개 방"}`, {
       size: TYPE.small, bold: false, color: PALETTE.inkSoft,
     });
     this.button(CX, 470, 620, 110, `초대 코드 ${room.code}`, () => {
@@ -1341,14 +1372,15 @@ export class Lobby extends Scene {
       this.onlineMessage = "방장이 대기실을 종료했습니다.";
       this.showOnline();
     });
+    const roomSettings = this.resolveRoomSettings(room.settings);
     if (room.isHost) {
       startButton = this.button(CX, 1500, 860, 190, "게임 시작", () => {
         const players = room.players.slice(0, 4);
         if (players.length < 2 || players.length > 4) return;
         const info: OnlineStartInfo = {
-          mapIndex: this.selectedMap,
+          mapIndex: roomSettings.mapIndex,
           obstacleSeed: (Math.random() * 0xffffffff) >>> 0,
-          obstaclesEnabled: this.obstaclesEnabled,
+          obstaclesEnabled: roomSettings.obstaclesEnabled,
           playerIds: players.map((player) => player.playerId),
           playerAppearances: players.map((player) => player.appearance),
           playerProfiles: players.map((player) => player.profile),
@@ -1356,7 +1388,7 @@ export class Lobby extends Scene {
         void room.startGame(info).then((sent) => {
           if (sent) this.launchOnlineGame(room, info);
         });
-      }, { tone: "primary", size: TYPE.h1, subtitle: `2~4명이 모이면 시작 · ${GAME_MAPS[this.selectedMap].name}`, icon: "play", iconSize: 72, radius: 50 });
+      }, { tone: "primary", size: TYPE.h1, subtitle: "2~4명이 모이면 시작", icon: "play", iconSize: 72, radius: 50 });
     } else {
       this.panel(CX, 1500, CONTENT_WIDTH, 170, { fill: PALETTE.cream, radius: 50 });
       const waiting = this.text(CX, 1492, "방장이 시작하기를 기다리는 중", { size: TYPE.title, color: PALETTE.inkSoft });
