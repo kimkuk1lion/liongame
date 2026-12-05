@@ -54,6 +54,8 @@ export type GameSnapshot = {
   obstacleSeed?: number;
   mapObstacles?: GameMap["obstacles"];
   turnOrder?: number[];
+  /** Shots launched so far. Online peers use it to drop out-of-date states. */
+  shotCount?: number;
 };
 
 export type SystemOptions = {
@@ -115,6 +117,7 @@ export class System {
   private obstacleSeed: number;
   private mapObstacles: GameMap["obstacles"] = [];
   private turnOrder: number[] = [];
+  private shotCount = 0;
 
   constructor(
     private marbleCount: number,
@@ -253,6 +256,7 @@ export class System {
 
     this.state = "moving";
     this.hasStarted = true;
+    this.shotCount += 1;
     marble.inHole = false;
     this.saveProgress();
     const f = () => {
@@ -615,6 +619,7 @@ export class System {
       obstacleSeed: this.obstacleSeed,
       mapObstacles: this.mapObstacles.map((obstacle) => ({ ...obstacle })),
       turnOrder: [...this.turnOrder],
+      shotCount: this.shotCount,
     };
   }
 
@@ -632,6 +637,7 @@ export class System {
     }
     this.turn = snapshot.turn;
     this.turnOrder = validTurnOrder(snapshot.turnOrder, this.marbleCount) ?? this.turnOrder;
+    if (Number.isInteger(snapshot.shotCount)) this.shotCount = snapshot.shotCount!;
     this.mapIndex = snapshot.mapIndex;
     if (snapshot.mapObstacles) this.mapObstacles = snapshot.mapObstacles.map((obstacle) => ({ ...obstacle }));
     if (snapshot.obstacleSeed !== undefined) this.obstacleSeed = snapshot.obstacleSeed;

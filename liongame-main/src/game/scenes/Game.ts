@@ -555,14 +555,23 @@ export class Game extends Scene {
         }
       };
       room.onShot((shot: OnlineShot) => {
-        if (this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== shot.playerId) return;
         if (shot.playerId === room.playerId) return;
+        const local = system.getOnlineSnapshot();
+        if (shot.before) {
+          // Start from the shooter's state, even if this device is still playing out the last shot.
+          if ((shot.before.shotCount ?? 0) < (local.shotCount ?? 0)) return;
+          if (this.onlinePlayerIds[shot.before.turn] !== shot.playerId) return;
+          this.onlineLocalShotPending = false;
+          if (!system.applyOnlineSnapshot(shot.before)) return;
+        } else if (this.onlinePlayerIds[local.turn] !== shot.playerId) return;
         system.setObstacleRotations(shot.obstacleRotations);
         renderer.setPhaseThrough(shot.usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
         renderer.setMagnetTarget(shot.usedItem === "magnet" ? system.getMagnetTarget() : null);
         system.launchMarble(shot.directionX, shot.directionY, shot.spreadRadians, shot.randomUnit, shot.usedItem);
       });
       room.onSnapshot((snapshot) => {
+        // A late state from before a newer shot would rewind the game and its turn.
+        if ((snapshot.shotCount ?? 0) < (system.getOnlineSnapshot().shotCount ?? 0)) return;
         system.applyOnlineSnapshot(snapshot);
         const absentPlayerAlreadyForfeited = this.onlinePlayerIds.some((playerId, index) =>
           !room.players.some((player) => player.playerId === playerId) && snapshot.marbles[index]?.alive === false,
@@ -835,6 +844,7 @@ export class Game extends Scene {
           obstacleRotations: system.getOnlineSnapshot().mapObstacles
             ?.filter((obstacle) => obstacle.kind === "rotating")
             .map(({ id, rotation }) => ({ id, rotation: rotation ?? 0 })),
+          before: system.getOnlineSnapshot(),
         };
         this.onlineLocalShotPending = true;
         void this.onlineRoom.sendShot(shot).then((sent) => {

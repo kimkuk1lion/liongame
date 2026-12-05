@@ -30,6 +30,8 @@ export type OnlineShot = {
   randomUnit: number;
   usedItem?: GameItemType;
   obstacleRotations?: Array<{ id: string; rotation: number }>;
+  /** The shooter's game state right before the shot, so every device starts the shot from the same place. */
+  before?: GameSnapshot;
 };
 
 export type OnlineRestartInfo = {
