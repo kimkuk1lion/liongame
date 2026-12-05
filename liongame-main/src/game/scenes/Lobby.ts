@@ -160,7 +160,7 @@ export class Lobby extends Scene {
     const mascot = addMascot(this, CX, 340, 250, { kind: "animal", animal: "lion" });
     this.keep(mascot.shadow);
     this.keep(mascot.marble);
-    addLogo(this, CX, 600, { subtitle: "당기고, 놓고, 홀인!" }).forEach((object) => this.keep(object));
+    addLogo(this, CX, 600).forEach((object) => this.keep(object));
 
     const account = this.button(GAME_WINDOW_WIDTH - 150, 76, 250, 100, isGuestMode() ? "게스트" : "계정", async () => {
       const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
@@ -661,53 +661,62 @@ export class Lobby extends Scene {
     // Guests keep the default marble and scorecard; everything else unlocks with an account.
     const unlocked = isSignedIn();
 
-    // Live preview of the in-game scorecard: the round badge is the player's marble.
-    // Tapping the marble changes the marble, tapping the rest of the card changes the profile.
-    this.panel(CX, 430, CONTENT_WIDTH, 300, { fill: PALETTE.paper });
+    // Big live preview of the in-game scorecard: the round badge is the player's marble.
     const cardX = CX;
-    const cardY = 430;
-    const cardW = 680;
-    const cardH = 210;
-    const scorecard = this.panel(cardX, cardY, cardW, cardH, { fill: PLAYER_COLORS[0], shade: PLAYER_COLOR_SHADES[0], radius: 40 });
+    const cardY = 470;
+    const cardW = CONTENT_WIDTH;
+    const cardH = 380;
+    const locked = () => { void this.askLoginForCustomization(); };
+    const scorecard = this.panel(cardX, cardY, cardW, cardH, { fill: PLAYER_COLORS[0], shade: PLAYER_COLOR_SHADES[0], radius: 72 });
     if (this.playerBoxBackgroundImage) {
-      this.keep(this.add.image(cardX, cardY - 5, this.getPlayerBoxBackgroundPreviewTexture(this.playerBoxBackgroundImage))
-        .setDisplaySize(cardW - 10, cardH - 20).setAlpha(0.9));
+      this.keep(this.add.image(cardX, cardY - 7, this.getPlayerBoxBackgroundPreviewTexture(this.playerBoxBackgroundImage, cardW - 14, cardH - 28, 64))
+        .setDisplaySize(cardW - 14, cardH - 28).setAlpha(0.9));
     }
     this.keep(this.add.rectangle(cardX, cardY, cardW, cardH, 0x000000, 0.001)
       .setInteractive({ useHandCursor: true })
-      .on("pointerup", () => { playSoundEffect("ui"); if (unlocked) void this.chooseProfileChange(); else void this.askLoginForCustomization(); }));
+      .on("pointerup", () => { playSoundEffect("ui"); if (unlocked) void this.chooseProfileChange(); else locked(); }));
     scorecard.setDepth(0);
-    const avatarX = cardX - cardW / 2 + 116;
-    this.keep(this.add.circle(avatarX, cardY - 5, 80, PALETTE.white).setStrokeStyle(6, PALETTE.ink, 0.92));
-    const marble = this.keep(this.add.image(avatarX, cardY - 5, marblePreviewTexture(this, this.marbleAppearance))
-      .setDisplaySize(150, 150).setInteractive({ useHandCursor: true }));
-    marble.on("pointerup", () => { playSoundEffect("ui"); if (unlocked) void this.showMarblePicker(); else void this.askLoginForCustomization(); });
-    if (unlocked) {
-      const badge = this.keep(this.add.graphics());
-      badge.fillStyle(PALETTE.ink, 0.9).fillCircle(avatarX + 58, cardY + 52, 26);
-      drawIcon(badge, "plus", avatarX + 58, cardY + 52, 28, PALETTE.white);
-    }
-    fitText(this.text(avatarX + 106, cardY - 48, this.playerProfile.name || "플레이어", {
-      size: TYPE.label, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 8, originX: 0,
-    }), 380);
-    this.text(avatarX + 106, cardY + 30, "120점", { size: TYPE.h2, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0 });
+    const avatarX = cardX - cardW / 2 + 190;
+    this.keep(this.add.circle(avatarX, cardY - 7, 132, PALETTE.white).setStrokeStyle(9, PALETTE.ink, 0.92));
+    const marble = this.keep(this.add.image(avatarX, cardY - 7, marblePreviewTexture(this, this.marbleAppearance))
+      .setDisplaySize(248, 248).setInteractive({ useHandCursor: true }));
+    marble.on("pointerup", () => { playSoundEffect("ui"); if (unlocked) void this.showMarblePicker(); else locked(); });
+    fitText(this.text(avatarX + 170, cardY - 80, this.playerProfile.name || "플레이어", {
+      size: TYPE.title, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 10, originX: 0,
+    }), 470);
+    this.text(avatarX + 170, cardY + 50, "120점", { size: TYPE.h1, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 12, originX: 0, display: true });
+
+    // Main controls, 2 x 2 under the card.
+    const buttonW = (CONTENT_WIDTH - 30) / 2;
+    const leftX = CX - (buttonW + 30) / 2;
+    const rightX = CX + (buttonW + 30) / 2;
+    const guard = (action: () => void) => () => { if (unlocked) action(); else locked(); };
+    this.button(leftX, 790, buttonW, 140, "구슬 고르기", guard(() => { void this.showMarblePicker(); }), {
+      tone: "neutral", size: TYPE.label,
+    });
+    this.button(rightX, 790, buttonW, 140, "닉네임", guard(() => { void this.editPlayerProfile(); }), {
+      tone: "neutral", icon: "profile", iconSize: 48, size: TYPE.label,
+    });
+    this.button(leftX, 955, buttonW, 140, "배경", guard(() => { void this.showBackgroundPicker(); }), {
+      tone: "neutral", icon: "map", iconSize: 48, size: TYPE.label,
+    });
+    this.button(rightX, 955, buttonW, 140, "기본으로 되돌리기", guard(() => { void this.resetProfileImages(); }), {
+      tone: "neutral", size: TYPE.label,
+    });
+
     if (this.customizationMessage) {
-      fitText(this.text(CX, 650, this.customizationMessage, { size: TYPE.small, color: PALETTE.redShade, wrap: 900 }), 940, 110);
+      fitText(this.text(CX, 1110, this.customizationMessage, { size: TYPE.small, color: PALETTE.redShade, wrap: 900 }), 940, 110);
     }
     if (!unlocked) {
       if (!this.customizationMessage) {
-        fitText(this.text(CX, 650, ["게스트는 기본 사자 구슬과 기본 배경만 쓸 수 있어요.", "로그인하면 모든 구슬과 사진 꾸미기가 열려요."], {
+        fitText(this.text(CX, 1110, ["게스트는 기본 사자 구슬과 기본 배경만 쓸 수 있어요.", "로그인하면 모든 구슬과 사진 꾸미기가 열려요."], {
           size: TYPE.small, bold: false, color: PALETTE.inkSoft, wrap: 900, align: "center",
         }), 940, 110);
       }
-      this.button(CX, 800, 860, 130, "로그인하고 꾸미기", () => { this.scene.start("Auth", { forceLogin: true }); }, {
+      this.button(CX, 1260, 860, 130, "로그인하고 꾸미기", () => { this.scene.start("Auth", { forceLogin: true }); }, {
         tone: "primary", icon: "lock", iconSize: 48, size: TYPE.label,
       });
-      return;
     }
-    this.button(CX, 800, 860, 130, "기본 이미지로 되돌리기", () => { void this.resetProfileImages(); }, {
-      tone: "neutral", size: TYPE.label,
-    });
   }
 
   /** The profile card's own tap: pick which part of the profile to change. */
@@ -873,16 +882,14 @@ export class Lobby extends Scene {
     if (goLogin) this.scene.start("Auth", { forceLogin: true });
   }
 
-  private getPlayerBoxBackgroundPreviewTexture(value: string) {
+  private getPlayerBoxBackgroundPreviewTexture(value: string, width = 510, height = 150, radius = 32) {
     let hash = 2166136261;
     for (let index = 0; index < value.length; index += 1) {
       hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
     }
     const dataUrl = resolveBoxBackground(value);
-    const key = `player-box-background-preview-${(hash >>> 0).toString(36)}`;
+    const key = `player-box-background-preview-${(hash >>> 0).toString(36)}-${width}x${height}`;
     if (this.textures.exists(key)) return key;
-    const width = 510;
-    const height = 150;
     const texture = this.textures.createCanvas(key, width, height);
     if (!texture || !dataUrl) return "map-bg-grass";
     const image = new Image();
@@ -904,7 +911,7 @@ export class Lobby extends Scene {
       context.clearRect(0, 0, width, height);
       context.save();
       context.beginPath();
-      context.roundRect(0, 0, width, height, 32);
+      context.roundRect(0, 0, width, height, radius);
       context.clip();
       context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
       context.restore();
