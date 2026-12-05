@@ -178,13 +178,13 @@ export class Lobby extends Scene {
     }
 
     this.button(CX, 900, 860, 200, "혼자 플레이", () => this.showStart(), {
-      tone: "primary", size: TYPE.h1, subtitle: "컴퓨터 대전 · 한 기기로 함께", icon: "play", iconSize: 84, radius: 50,
+      tone: "primary", size: TYPE.h1, icon: "play", iconSize: 84, radius: 50,
     });
     this.button(CX, 1118, 860, 176, "온라인 대전", () => this.showOnline(), {
-      tone: "secondary", size: TYPE.h2, subtitle: "방을 만들거나 참여하기", icon: "globe", iconSize: 74, radius: 46,
+      tone: "secondary", size: TYPE.h2, icon: "globe", iconSize: 74, radius: 46,
     });
     this.button(CX, 1316, 860, 152, "게임 방법", () => openGameGuide(this), {
-      tone: "gold", size: TYPE.title, subtitle: "조작 · 점수 · 아이템", icon: "book", iconSize: 58,
+      tone: "gold", size: TYPE.title, icon: "book", iconSize: 58,
     });
 
     this.panel(CX, 1600, CONTENT_WIDTH, 230, { fill: PALETTE.cream, radius: 56 });

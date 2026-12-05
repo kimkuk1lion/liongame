@@ -51,7 +51,7 @@ export class Auth extends Scene {
     const panel = document.createElement("div");
     panel.className = "lg-card";
     panel.innerHTML = `
-      <h2>사자 구슬</h2>
+      <h2>사자 구슬 게임</h2>
       <p class="lg-sub">로그인하면 기록과 프로필이 계정에 저장돼요</p>
       <form id="email-form">
         <label class="lg-label" for="email">이메일</label>
