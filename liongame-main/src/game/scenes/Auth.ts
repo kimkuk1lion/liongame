@@ -1,7 +1,7 @@
 import { Scene } from "phaser";
 import { GAME_WINDOW_WIDTH } from "../../constants";
 import { playSoundEffect } from "../audio";
-import { setGuestMode, isGuestMode, supabase } from "../supabaseClient";
+import { setGuestMode, setSignedIn, isGuestMode, supabase } from "../supabaseClient";
 import { loadAccountMarbleAppearance } from "../appearanceSync";
 import { attachViewportOverlay, drawSavannaBackdrop } from "../uiKit";
 import { addLogo, addMascot } from "../brand";
@@ -30,6 +30,7 @@ export class Auth extends Scene {
         const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
         if (data.session?.user) {
           setGuestMode(false);
+          setSignedIn(true);
           await loadAccountMarbleAppearance();
           this.scene.start("Lobby");
           return;
@@ -38,6 +39,7 @@ export class Auth extends Scene {
         // Authentication can still be bypassed with guest play.
       }
       if (isGuestMode()) {
+        setSignedIn(false);
         this.scene.start("Lobby");
         return;
       }
@@ -84,6 +86,7 @@ export class Auth extends Scene {
     byId("guest-play").addEventListener("click", () => {
       playSoundEffect("ui");
       setGuestMode(true);
+      setSignedIn(false);
       this.scene.start("Lobby");
     });
   }
@@ -96,6 +99,7 @@ export class Auth extends Scene {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return this.finishRequest(message, "이메일 또는 비밀번호를 확인해 주세요.");
       setGuestMode(false);
+      setSignedIn(true);
       await loadAccountMarbleAppearance();
       playSoundEffect("ui");
       this.scene.start("Lobby");
@@ -120,6 +124,7 @@ export class Auth extends Scene {
         return this.finishRequest(message, "가입 확인 이메일을 보냈습니다. 메일의 확인 링크를 누른 뒤 로그인해 주세요.");
       }
       setGuestMode(false);
+      setSignedIn(true);
       await loadAccountMarbleAppearance();
       this.scene.start("Lobby");
     } catch {

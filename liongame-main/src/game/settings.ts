@@ -1,3 +1,5 @@
+import { isSignedIn } from "./supabaseClient";
+
 export type SoundSettings = {
   bgmEnabled: boolean;
   sfxEnabled: boolean;
@@ -112,6 +114,7 @@ export function saveObstaclesEnabled(enabled: boolean) {
 }
 
 export function loadMarbleAppearance(): MarbleAppearance {
+  if (!isSignedIn()) return { kind: "animal", animal: "lion" };
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(MARBLE_APPEARANCE_KEY) ?? "null");
     if (!value || typeof value !== "object") return { kind: "animal", animal: "lion" };
@@ -143,6 +146,7 @@ export function saveMarbleAppearance(appearance: MarbleAppearance) {
 }
 
 export function loadPlayerBoxImage() {
+  if (!isSignedIn()) return null;
   try {
     const image = window.localStorage.getItem(PLAYER_BOX_IMAGE_KEY);
     return isSavedImage(image) ? image : null;
@@ -152,6 +156,7 @@ export function loadPlayerBoxImage() {
 }
 
 export function loadPlayerBoxBackgroundImage() {
+  if (!isSignedIn()) return null;
   try {
     const image = window.localStorage.getItem(PLAYER_BOX_BACKGROUND_IMAGE_KEY);
     return isSavedImage(image) ? image : null;

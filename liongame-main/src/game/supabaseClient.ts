@@ -29,3 +29,21 @@ export function setGuestMode(enabled: boolean) {
     // Playing as a guest remains possible when browser storage is unavailable.
   }
 }
+
+/*
+ * Whether a real account is signed in right now. Guests (and players whose session ended)
+ * only get the default marble and scorecard look, so the settings loaders check this.
+ */
+let signedIn = false;
+
+export function isSignedIn() {
+  return signedIn;
+}
+
+export function setSignedIn(value: boolean) {
+  signedIn = value;
+}
+
+supabase?.auth.onAuthStateChange((_event, session) => {
+  signedIn = Boolean(session?.user);
+});
