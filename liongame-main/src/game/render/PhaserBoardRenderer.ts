@@ -472,7 +472,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
   playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
     const fx = this.scene.add.container(point.x, point.y);
     this.board.add(fx);
-    playCaptureEffect(this.scene, fx, victimIndex, points, marbleTextureKey(victimIndex, this.appearances[victimIndex], false));
+    playCaptureEffect(this.scene, fx, victimIndex, points);
   }
 
   showPlacement(point: { x: number; y: number } | null, valid: boolean) {
@@ -584,92 +584,23 @@ export function playImpactEffect(scene: Scene, fx: Phaser.GameObjects.Container,
   scene.time.delayedCall(life, () => fx.destroy(true));
 }
 
-const SHARD_COUNT = 6;
-
-/** Jagged pie-slice pieces of a marble's own picture, cached per marble look. */
-function ensureMarbleShards(scene: Scene, victimIndex: number, artKey: string) {
-  const base = `marble-shard-${victimIndex % PLAYER_COLORS.length}-${artKey}`;
-  if (scene.textures.exists(`${base}-0`)) return base;
-  const size = 128;
-  const c = size / 2;
-  const ring = scene.textures.get(`marble-ring-${victimIndex % PLAYER_COLORS.length}`).getSourceImage() as CanvasImageSource;
-  const art = scene.textures.get(artKey).getSourceImage() as CanvasImageSource;
-  // Shared jagged break lines so neighbouring pieces fit together.
-  const cuts = Array.from({ length: SHARD_COUNT }, (_, i) => (i / SHARD_COUNT) * Math.PI * 2 + (Math.sin(i * 12.9898) * 0.5) * (Math.PI / SHARD_COUNT));
-  for (let i = 0; i < SHARD_COUNT; i += 1) {
-    const texture = scene.textures.createCanvas(`${base}-${i}`, size, size);
-    if (!texture) continue;
-    const ctx = texture.getContext();
-    const a0 = cuts[i];
-    const a1 = i === SHARD_COUNT - 1 ? cuts[0] + Math.PI * 2 : cuts[i + 1];
-    const kink = 0.35 + 0.3 * Math.abs(Math.sin(i * 7.31));
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a0 + 0.2) * 6, c + Math.sin(a0 + 0.2) * 6);
-    ctx.lineTo(c + Math.cos(a0 + 0.12) * c * kink, c + Math.sin(a0 + 0.12) * c * kink);
-    ctx.lineTo(c + Math.cos(a0) * (c + 4), c + Math.sin(a0) * (c + 4));
-    ctx.arc(c, c, c + 4, a0, a1);
-    ctx.lineTo(c + Math.cos(a1 + 0.12) * c * (1 - kink * 0.6), c + Math.sin(a1 + 0.12) * c * (1 - kink * 0.6));
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(ring, 0, 0, size, size);
-    const inner = size * (34 / 44);
-    ctx.drawImage(art, (size - inner) / 2, (size - inner) / 2, inner, inner);
-    ctx.restore();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
-    ctx.stroke();
-    texture.refresh();
-  }
-  return base;
-}
-
-/**
- * The lion's catch: the victim marble cracks into pieces of its own picture that burst out,
- * spin and drop away, with a flash, glass dust and the score pop.
- */
-export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number, artKey: string) {
+export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number) {
   const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
   const shade = PLAYER_COLOR_SHADES[victimIndex % PLAYER_COLOR_SHADES.length];
 
   // White flash and an expanding shock ring.
   const flash = scene.add.circle(0, 0, 30 * S, 0xffffff, 0.95);
   const ring = scene.add.circle(0, 0, 20 * S).setStrokeStyle(8 * S, PALETTE.sun, 1);
-  fx.add([ring]);
+  fx.add([ring, flash]);
+  scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
+  scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
 
-  // The marble itself breaks: pieces of its own picture fly apart.
-  const base = scene.textures.exists(artKey) ? ensureMarbleShards(scene, victimIndex, artKey) : null;
-  if (base) {
-    const marbleSize = 78 * S;
-    for (let i = 0; i < SHARD_COUNT; i += 1) {
-      const angle = ((i + 0.5) / SHARD_COUNT) * Math.PI * 2;
-      const piece = scene.add.image(0, 0, `${base}-${i}`).setDisplaySize(marbleSize, marbleSize);
-      fx.add(piece);
-      const distance = (80 + Math.random() * 70) * S;
-      const spin = (Math.random() - 0.5) * 9;
-      const startScale = piece.scaleX;
-      const flight = { t: 0 };
-      scene.tweens.add({
-        targets: flight,
-        t: 1,
-        delay: 40,
-        duration: 620 + Math.random() * 200,
-        ease: "Linear",
-        onUpdate: () => {
-          const t = flight.t;
-          const out = 1 - (1 - t) ** 3;
-          piece.setPosition(Math.cos(angle) * distance * out, Math.sin(angle) * distance * out + 90 * S * t * t);
-          piece.setRotation(spin * out).setScale(startScale * (1 - t * 0.35)).setAlpha(t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4);
-        },
-      });
-    }
-  }
-
-  // Glass dust in the victim's colour.
-  for (let i = 0; i < 8; i += 1) {
-    const angle = Math.random() * Math.PI * 2;
-    const distance = (60 + Math.random() * 110) * S;
-    const size = (6 + Math.random() * 7) * S;
+  // Glass shards in the victim's colour fly out, spin and fall away.
+  const shardCount = 16;
+  for (let i = 0; i < shardCount; i += 1) {
+    const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.5;
+    const distance = (90 + Math.random() * 90) * S;
+    const size = (12 + Math.random() * 10) * S;
     const shard = scene.add.triangle(0, 0, 0, -size, size * 0.8, size * 0.7, -size * 0.8, size * 0.6, i % 3 === 0 ? 0xffffff : i % 2 ? color : shade)
       .setStrokeStyle(2, PALETTE.ink, 0.6)
       .setRotation(Math.random() * Math.PI);
@@ -681,13 +612,10 @@ export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container
       rotation: shard.rotation + (Math.random() - 0.5) * 8,
       scale: 0.2,
       alpha: 0,
-      duration: 420 + Math.random() * 220,
+      duration: 480 + Math.random() * 220,
       ease: "Cubic.easeOut",
     });
   }
-  fx.add(flash);
-  scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
-  scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
 
   // Score pop.
   const label = scene.add.text(0, -10 * S, `+${points}`, {
@@ -699,7 +627,7 @@ export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container
   scene.tweens.add({ targets: label, y: -70 * S, alpha: 0, delay: 380, duration: 420, ease: "Quad.easeIn" });
 
   punchCamera(scene, fx);
-  scene.time.delayedCall(1000, () => fx.destroy(true));
+  scene.time.delayedCall(900, () => fx.destroy(true));
 }
 
 /** Quick zoom toward the hit, a hard shake, then ease back to the normal view. */

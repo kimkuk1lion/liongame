@@ -917,7 +917,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
   }
 
   playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
-    playCaptureEffect(this.scene, this.effectAt(point), victimIndex, points, marbleTextureKey(victimIndex, this.appearances[victimIndex], false));
+    playCaptureEffect(this.scene, this.effectAt(point), victimIndex, points);
   }
 
   /* -------------------------------------------------------------- utils */
