@@ -212,12 +212,14 @@ export class Game extends Scene {
     const cardGap = 14;
     const cardWidth = Math.min(330, (GAME_WINDOW_WIDTH - 40 - (playerCount - 1) * cardGap) / playerCount);
     const cardHeight = 136;
-    const cardY = 82;
-    const cardsLeft = (GAME_WINDOW_WIDTH - (playerCount * cardWidth + (playerCount - 1) * cardGap)) / 2;
+    // Cards are drawn at full size and shown a bit smaller.
+    const cardScale = 0.84;
+    const cardY = 14 + (cardHeight * cardScale) / 2;
+    const cardsLeft = (GAME_WINDOW_WIDTH - (playerCount * cardWidth * cardScale + (playerCount - 1) * cardGap)) / 2;
     const scorecards: Scorecard[] = [];
     for (let i = 0; i < playerCount; i += 1) {
-      const cx = cardsLeft + i * (cardWidth + cardGap) + cardWidth / 2;
-      const container = this.add.container(cx, cardY).setDepth(20);
+      const cx = cardsLeft + i * (cardWidth * cardScale + cardGap) + (cardWidth * cardScale) / 2;
+      const container = this.add.container(cx, cardY).setDepth(20).setScale(cardScale);
       const color = PLAYER_COLORS[i % PLAYER_COLORS.length];
       const panel = addPanel(this, 0, 0, cardWidth, cardHeight, { fill: color, shade: PLAYER_COLOR_SHADES[i % PLAYER_COLOR_SHADES.length], radius: 32, depth: 9 });
       container.add(panel);
@@ -474,7 +476,7 @@ export class Game extends Scene {
           if (card.container.getData("alpha") !== alpha) {
             card.container.setData("alpha", alpha);
             this.tweens.killTweensOf(card.container);
-            this.tweens.add({ targets: card.container, alpha, scale: active ? 1.06 : 1, duration: 260, ease: "Sine.easeOut" });
+            this.tweens.add({ targets: card.container, alpha, scale: (active ? 1.06 : 1) * cardScale, duration: 260, ease: "Sine.easeOut" });
           }
           card.container.setDepth(active ? 22 : 20);
           card.panel.setOutline(PALETTE.ink, 5);
