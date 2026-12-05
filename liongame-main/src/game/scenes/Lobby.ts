@@ -691,8 +691,8 @@ export class Lobby extends Scene {
     const leftX = CX - (buttonW + 30) / 2;
     const rightX = CX + (buttonW + 30) / 2;
     const guard = (action: () => void) => () => { if (unlocked) action(); else locked(); };
-    this.button(leftX, 790, buttonW, 140, "구슬 고르기", guard(() => { void this.showMarblePicker(); }), {
-      tone: "neutral", size: TYPE.label,
+    this.button(leftX, 790, buttonW, 140, "구슬", guard(() => { void this.showMarblePicker(); }), {
+      tone: "neutral", icon: "marble", iconSize: 48, size: TYPE.label,
     });
     this.button(rightX, 790, buttonW, 140, "닉네임", guard(() => { void this.editPlayerProfile(); }), {
       tone: "neutral", icon: "profile", iconSize: 48, size: TYPE.label,

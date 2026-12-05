@@ -58,7 +58,7 @@ export function fitText(text: Phaser.GameObjects.Text, maxWidth: number, maxHeig
 
 export type IconKind =
   | "trophy" | "friends" | "profile" | "sound" | "map" | "book" | "gear" | "home"
-  | "play" | "globe" | "back" | "close" | "check" | "lock" | "users" | "robot" | "copy" | "plus" | "magnet";
+  | "play" | "globe" | "back" | "close" | "check" | "lock" | "users" | "robot" | "copy" | "plus" | "magnet" | "marble";
 
 /** Small vector icons drawn with Graphics so they stay crisp at any scale. */
 export function drawIcon(g: Phaser.GameObjects.Graphics, kind: IconKind, cx: number, cy: number, size: number, color: number) {
@@ -143,6 +143,13 @@ export function drawIcon(g: Phaser.GameObjects.Graphics, kind: IconKind, cx: num
       g.lineStyle(Math.max(6, 14 * s), color, 1);
       g.lineBetween(cx - 32 * s, cy + 2 * s, cx - 8 * s, cy + 26 * s);
       g.lineBetween(cx - 8 * s, cy + 26 * s, cx + 34 * s, cy - 24 * s);
+      break;
+    case "marble":
+      // Solid ball with a light glint, like a glass marble.
+      g.fillCircle(cx, cy, 38 * s);
+      g.lineStyle(8 * s, 0xffffff, 0.9);
+      g.beginPath(); g.arc(cx, cy, 25 * s, Math.PI * 1.08, Math.PI * 1.42); g.strokePath();
+      g.fillStyle(0xffffff, 0.9).fillCircle(cx + 13 * s, cy - 24 * s, 4.5 * s);
       break;
     case "magnet": {
       // Horseshoe magnet with light tips.
