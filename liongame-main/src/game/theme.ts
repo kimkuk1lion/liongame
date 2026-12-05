@@ -67,7 +67,7 @@ export function shiftColor(color: number, amount: number) {
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-export type Tone = "primary" | "secondary" | "neutral" | "danger" | "gold";
+export type Tone = "primary" | "secondary" | "neutral" | "danger" | "gold" | "go";
 
 export const TONES: Record<Tone, { face: number; shade: number; text: number }> = {
   primary: { face: PALETTE.orange, shade: PALETTE.orangeShade, text: PALETTE.white },
@@ -75,4 +75,6 @@ export const TONES: Record<Tone, { face: number; shade: number; text: number }> 
   neutral: { face: PALETTE.cream, shade: PALETTE.creamShade, text: PALETTE.ink },
   danger: { face: PALETTE.red, shade: PALETTE.redShade, text: PALETTE.white },
   gold: { face: PALETTE.sun, shade: PALETTE.sunShade, text: PALETTE.ink },
+  /** Start / continue: savanna leaf green, deep enough for white text. */
+  go: { face: 0x3c9f4a, shade: 0x276d31, text: PALETTE.white },
 };

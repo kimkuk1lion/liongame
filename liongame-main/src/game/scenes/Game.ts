@@ -380,7 +380,7 @@ export class Game extends Scene {
       tone: "danger", icon: "home", iconSize: 52, size: TYPE.title, sound: () => playSoundEffect("ui"),
     }));
     menuLayer.add(addButton(this, CX, 1420, 760, 160, "계속하기", () => menuLayer.setVisible(false), {
-      tone: "primary", icon: "play", iconSize: 60, size: TYPE.h2, sound: () => playSoundEffect("ui"),
+      tone: "go", icon: "play", iconSize: 60, size: TYPE.h2, sound: () => playSoundEffect("ui"),
     }));
     const openMenu = () => menuLayer.setVisible(true);
     const uiBlocked = () => menuLayer.visible || Boolean(guideLayer?.active);
@@ -678,7 +678,7 @@ export class Game extends Scene {
     };
     const gameOverButtons: ClayButton[] = [
       addButton(this, CX, 1210, 780, 160, "점수 이어서 다음 판", () => restartWithScoreChoice(true), {
-        tone: "primary", size: TYPE.h2, icon: "play", iconSize: 60, disabled: hostOnly, sound: () => playSoundEffect("ui"),
+        tone: "go", size: TYPE.h2, icon: "play", iconSize: 60, disabled: hostOnly, sound: () => playSoundEffect("ui"),
       }),
       addButton(this, CX, 1365, 780, 120, "새 게임 · 점수 초기화", () => restartWithScoreChoice(false), {
         tone: "neutral", size: TYPE.label, disabled: hostOnly, sound: () => playSoundEffect("ui"),
