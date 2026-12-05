@@ -209,7 +209,7 @@ export class Game extends Scene {
 
     /* ---------------------------------------------------------- scorecards */
     const playerCount = this.initialPlayerCount;
-    const cardGap = 14;
+    const cardGap = 44;
     const cardWidth = Math.min(330, (GAME_WINDOW_WIDTH - 40 - (playerCount - 1) * cardGap) / playerCount);
     const cardHeight = 136;
     // Cards are drawn at full size and shown a bit smaller.
