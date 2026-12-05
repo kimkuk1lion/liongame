@@ -4,7 +4,8 @@ import { clearSavedProgress, System, type RenderArgs } from "../../system";
 import type { AiDifficulty } from "../ai";
 import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, setMusicIntensity, startBackgroundMusic, updateBackgroundMusic } from "../audio";
-import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
+import { marblePreviewTexture } from "../brand";
+import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
@@ -55,7 +56,6 @@ const ITEM_ICONS: Record<GameItemType, IconKind> = {
   "phase-shot": "play",
   magnet: "magnet",
 };
-const DEFAULT_AVATARS = ["🦁", "🐱", "🐶", "🐰"];
 
 type Scorecard = {
   container: Phaser.GameObjects.Container;
@@ -85,7 +85,6 @@ export class Game extends Scene {
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
   private onlinePlayerProfiles: PlayerProfile[] = [];
-  private playerBoxImages: Array<string | undefined> = [];
   private playerBoxBackgroundImages: Array<string | undefined> = [];
   private onlineLocalShotPending = false;
   private onlineObstaclesEnabled = true;
@@ -107,9 +106,6 @@ export class Game extends Scene {
     this.onlineRoom = data.onlineRoom ?? null;
     this.onlinePlayerIds = data.onlinePlayerIds ?? [];
     this.onlinePlayerProfiles = data.onlinePlayerProfiles ?? [];
-    this.playerBoxImages = this.onlinePlayerProfiles.length > 0
-      ? this.onlinePlayerProfiles.map((profile) => profile.boxImage)
-      : [loadPlayerBoxImage() ?? undefined];
     this.playerBoxBackgroundImages = this.onlinePlayerProfiles.length > 0
       ? this.onlinePlayerProfiles.map((profile) => profile.boxBackgroundImage)
       : [loadPlayerBoxBackgroundImage() ?? undefined];
@@ -175,11 +171,6 @@ export class Game extends Scene {
       const key = `uploaded-marble-${marbleAppearanceTextureId(appearance)}`;
       if (!this.textures.exists(key)) this.load.image(key, appearance.dataUrl);
     });
-    this.playerBoxImages.forEach((image, index) => {
-      if (!image) return;
-      const key = playerBoxImageTextureKey(index, image);
-      if (image && !this.textures.exists(key)) this.load.image(key, image);
-    });
     this.playerBoxBackgroundImages.forEach((image, index) => {
       if (!image) return;
       const key = playerBoxBackgroundTextureKey(index, image);
@@ -233,12 +224,8 @@ export class Game extends Scene {
       }
       const avatarX = -cardWidth / 2 + 54;
       container.add(this.add.circle(avatarX, -4, 38, PALETTE.white).setStrokeStyle(5, PALETTE.ink, 0.92));
-      const imageKey = this.playerBoxImages[i] ? playerBoxImageTextureKey(i, this.playerBoxImages[i]!) : "";
-      if (this.playerBoxImages[i] && this.textures.exists(imageKey)) {
-        container.add(this.add.image(avatarX, -4, this.createCircleAvatar(imageKey, i)).setDisplaySize(70, 70));
-      } else {
-        container.add(addText(this, avatarX, -4, this.onlinePlayerProfiles[i]?.avatar ?? DEFAULT_AVATARS[i], { size: 44, bold: false }));
-      }
+      // The round badge shows the player's own marble.
+      container.add(this.add.image(avatarX, -4, marblePreviewTexture(this, this.marbleAppearances[i])).setDisplaySize(72, 72));
       const textLeft = avatarX + 50;
       const textWidth = cardWidth / 2 - textLeft - 10;
       const name = fitText(addText(this, textLeft, -32, this.playerName(i), {
@@ -909,25 +896,6 @@ export class Game extends Scene {
     this.events.once("shutdown", () => renderer.destroy());
   }
 
-  /** Crops a profile picture into a circle so it can live inside scaled containers. */
-  private createCircleAvatar(sourceKey: string, playerIndex: number) {
-    const key = `player-avatar-circle-${playerIndex}-${sourceKey}`;
-    if (this.textures.exists(key)) return key;
-    const texture = this.textures.createCanvas(key, 128, 128);
-    if (!texture) return sourceKey;
-    const source = this.textures.get(sourceKey).getSourceImage() as HTMLImageElement;
-    const context = texture.getContext();
-    const size = Math.min(source.width, source.height);
-    context.save();
-    context.beginPath();
-    context.arc(64, 64, 64, 0, Math.PI * 2);
-    context.clip();
-    context.drawImage(source, (source.width - size) / 2, (source.height - size) / 2, size, size, 0, 0, 128, 128);
-    context.restore();
-    texture.refresh();
-    return key;
-  }
-
   private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
     const textureKey = `player-box-background-card-${playerIndex}-${Math.round(width)}x${Math.round(height)}`;
     if (this.textures.exists(textureKey)) return textureKey;
@@ -960,14 +928,6 @@ export class Game extends Scene {
     texture.refresh();
     return textureKey;
   }
-}
-
-function playerBoxImageTextureKey(playerIndex: number, dataUrl: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < dataUrl.length; index += 1) {
-    hash = Math.imul(hash ^ dataUrl.charCodeAt(index), 16777619);
-  }
-  return `player-box-image-${playerIndex}-${(hash >>> 0).toString(36)}`;
 }
 
 function playerBoxBackgroundTextureKey(playerIndex: number, dataUrl: string) {

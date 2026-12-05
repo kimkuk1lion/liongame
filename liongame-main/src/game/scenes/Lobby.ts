@@ -659,42 +659,41 @@ export class Lobby extends Scene {
     // Guests keep the default marble and scorecard; everything else unlocks with an account.
     const unlocked = isSignedIn();
 
-    // Live preview of the in-game scorecard and marble.
-    this.panel(CX, 440, CONTENT_WIDTH, 390, { fill: PALETTE.paper });
-    const cardX = CX - 175;
-    const cardY = 400;
-    const cardW = 520;
-    const cardH = 170;
-    const scorecard = this.panel(cardX, cardY, cardW, cardH, { fill: PLAYER_COLORS[0], shade: PLAYER_COLOR_SHADES[0], radius: 36 });
+    // Live preview of the in-game scorecard: the round badge is the player's marble.
+    // Tapping the marble changes the marble, tapping the rest of the card changes the profile.
+    this.panel(CX, 480, CONTENT_WIDTH, 470, { fill: PALETTE.paper });
+    const cardX = CX;
+    const cardY = 430;
+    const cardW = 680;
+    const cardH = 210;
+    const scorecard = this.panel(cardX, cardY, cardW, cardH, { fill: PLAYER_COLORS[0], shade: PLAYER_COLOR_SHADES[0], radius: 40 });
     if (this.playerBoxBackgroundImage) {
       this.keep(this.add.image(cardX, cardY - 5, this.getPlayerBoxBackgroundPreviewTexture(this.playerBoxBackgroundImage))
         .setDisplaySize(cardW - 10, cardH - 20).setAlpha(0.9));
     }
     this.keep(this.add.rectangle(cardX, cardY, cardW, cardH, 0x000000, 0.001)
       .setInteractive({ useHandCursor: true })
-      .on("pointerup", () => { playSoundEffect("ui"); if (unlocked) this.choosePlayerBoxBackgroundImage(); else void this.askLoginForCustomization(); }));
+      .on("pointerup", () => { playSoundEffect("ui"); if (unlocked) void this.chooseProfileChange(); else void this.askLoginForCustomization(); }));
     scorecard.setDepth(0);
-    const avatarX = cardX - cardW / 2 + 90;
-    this.keep(this.add.circle(avatarX, cardY - 5, 58, PALETTE.white).setStrokeStyle(5, PALETTE.ink, 0.92));
-    const avatar = this.keep(this.add.image(avatarX, cardY - 5, this.getPlayerBoxPreviewTexture(this.playerBoxImage, this.playerProfile.avatar))
-      .setDisplaySize(104, 104).setInteractive({ useHandCursor: true }));
-    avatar.on("pointerup", () => { playSoundEffect("ui"); if (unlocked) this.choosePlayerBoxImage(); else void this.askLoginForCustomization(); });
-    fitText(this.text(avatarX + 80, cardY - 40, this.playerProfile.name || "플레이어", {
-      size: TYPE.label, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 8, originX: 0,
-    }), 300);
-    this.text(avatarX + 80, cardY + 26, "120점", { size: TYPE.h2, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0 });
-    this.text(cardX, cardY + 130, unlocked ? "얼굴 · 배경을 눌러 바꾸기" : "기본 얼굴 · 배경", { size: TYPE.small, bold: false, color: PALETTE.inkSoft });
-
-    const marbleX = CX + 300;
-    this.keep(this.add.circle(marbleX, cardY - 5, 96, PALETTE.sand).setStrokeStyle(5, PALETTE.ink, 0.6));
-    const marble = this.keep(this.add.image(marbleX, cardY - 5, marblePreviewTexture(this, this.marbleAppearance))
-      .setDisplaySize(170, 170).setInteractive({ useHandCursor: true }));
+    const avatarX = cardX - cardW / 2 + 116;
+    this.keep(this.add.circle(avatarX, cardY - 5, 80, PALETTE.white).setStrokeStyle(6, PALETTE.ink, 0.92));
+    const marble = this.keep(this.add.image(avatarX, cardY - 5, marblePreviewTexture(this, this.marbleAppearance))
+      .setDisplaySize(150, 150).setInteractive({ useHandCursor: true }));
     marble.on("pointerup", () => { playSoundEffect("ui"); if (unlocked) this.chooseMarbleImage(); else void this.askLoginForCustomization(); });
-    this.text(marbleX, cardY + 130, unlocked ? "구슬 사진 바꾸기" : "기본 구슬", { size: TYPE.small, bold: false, color: PALETTE.inkSoft });
-
-    this.button(CX, 730, 860, 130, "이름 · 프로필 동물 바꾸기", () => { void this.editPlayerProfile(); }, {
-      tone: "neutral", icon: "profile", iconSize: 52, size: TYPE.title,
-    });
+    if (unlocked) {
+      const badge = this.keep(this.add.graphics());
+      badge.fillStyle(PALETTE.ink, 0.9).fillCircle(avatarX + 58, cardY + 52, 26);
+      drawIcon(badge, "plus", avatarX + 58, cardY + 52, 28, PALETTE.white);
+    }
+    fitText(this.text(avatarX + 106, cardY - 48, this.playerProfile.name || "플레이어", {
+      size: TYPE.label, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 8, originX: 0,
+    }), 380);
+    this.text(avatarX + 106, cardY + 30, "120점", { size: TYPE.h2, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0 });
+    fitText(this.text(CX, cardY + 160, unlocked
+      ? ["구슬을 누르면 구슬 사진 바꾸기", "박스를 누르면 이름 · 동물 · 배경 바꾸기"]
+      : ["로그인하면 구슬과 프로필을 바꿀 수 있어요"], {
+      size: TYPE.small, bold: false, color: PALETTE.inkSoft, align: "center",
+    }), 900, 110);
 
     this.sectionLabel(860, "구슬 고르기");
     ANIMAL_MARBLE_OPTIONS.forEach((animal, index) => {
@@ -746,53 +745,21 @@ export class Lobby extends Scene {
     });
   }
 
+  /** The profile card's own tap: pick which part of the profile to change. */
+  private async chooseProfileChange() {
+    const choice = await gameChoose("프로필 바꾸기", [
+      { label: "이름 · 프로필 동물" },
+      { label: "박스 배경 사진" },
+    ], { message: "무엇을 바꿀까요?", cancelLabel: "취소" });
+    if (choice === 0) void this.editPlayerProfile();
+    else if (choice === 1) this.choosePlayerBoxBackgroundImage();
+  }
+
   private async askLoginForCustomization() {
     const goLogin = await gameConfirm("게스트는 기본 사자 구슬과 기본 배경만 쓸 수 있어요. 로그인하면 다른 동물 구슬과 사진 꾸미기를 쓸 수 있어요.", {
       title: "로그인이 필요해요", okLabel: "로그인하기", cancelLabel: "나중에",
     });
     if (goLogin) this.scene.start("Auth", { forceLogin: true });
-  }
-
-  private getPlayerBoxPreviewTexture(dataUrl: string | null, avatar: string) {
-    const imageKey = dataUrl ?? avatar;
-    let hash = 2166136261;
-    for (let index = 0; index < imageKey.length; index += 1) {
-      hash = Math.imul(hash ^ imageKey.charCodeAt(index), 16777619);
-    }
-    const key = `player-box-preview-${(hash >>> 0).toString(36)}`;
-    if (this.textures.exists(key)) return key;
-    const texture = this.textures.createCanvas(key, 96, 96);
-    if (!texture) return marblePreviewTexture(this, { kind: "animal", animal: "lion" });
-    const draw = (image?: HTMLImageElement) => {
-      const context = texture.getContext();
-      context.clearRect(0, 0, 96, 96);
-      context.save();
-      context.beginPath();
-      context.arc(48, 48, 45, 0, Math.PI * 2);
-      context.clip();
-      if (image) {
-        const size = Math.min(image.naturalWidth, image.naturalHeight);
-        context.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, 96, 96);
-      } else {
-        context.fillStyle = "#fff3d6";
-        context.fillRect(0, 0, 96, 96);
-        context.font = "60px 'Segoe UI Emoji','Apple Color Emoji',sans-serif";
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        context.fillText(avatar, 48, 51);
-      }
-      context.restore();
-      texture.refresh();
-    };
-    if (dataUrl) {
-      const image = new Image();
-      image.onload = () => draw(image);
-      image.onerror = () => draw();
-      image.src = dataUrl;
-    } else {
-      draw();
-    }
-    return key;
   }
 
   private getPlayerBoxBackgroundPreviewTexture(dataUrl: string) {
@@ -912,76 +879,6 @@ export class Lobby extends Scene {
         : "선택한 동물을 이 기기에 적용했습니다. 로그인하면 다른 기기와 동기화할 수 있습니다.";
     playSoundEffect("ui");
     void this.showProfileCustomization();
-  }
-
-  private choosePlayerBoxImage() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/png,image/jpeg,image/webp";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-        this.customizationMessage = "PNG, JPG 또는 WebP 이미지 파일을 선택해 주세요.";
-        void this.showProfileCustomization();
-        return;
-      }
-      if (file.size > 8 * 1024 * 1024) {
-        this.customizationMessage = "이미지는 8MB 이하 파일을 선택해 주세요.";
-        void this.showProfileCustomization();
-        return;
-      }
-      const sourceUrl = URL.createObjectURL(file);
-      const image = new Image();
-      image.onload = async () => {
-        try {
-          const square = Math.min(image.naturalWidth, image.naturalHeight);
-          const canvas = document.createElement("canvas");
-          canvas.width = 128;
-          canvas.height = 128;
-          const context = canvas.getContext("2d");
-          if (!context) throw new Error("이미지를 처리하지 못했습니다.");
-          context.drawImage(
-            image,
-            (image.naturalWidth - square) / 2,
-            (image.naturalHeight - square) / 2,
-            square,
-            square,
-            0,
-            0,
-            128,
-            128,
-          );
-          let dataUrl = canvas.toDataURL("image/webp", 0.74);
-          if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/jpeg", 0.74);
-          if (dataUrl.length > 140_000) throw new Error("이미지 용량을 줄이지 못했습니다. 다른 사진을 선택해 주세요.");
-          if (!savePlayerBoxImage(dataUrl)) throw new Error("저장 공간이 부족합니다. 다른 이미지를 선택해 주세요.");
-          this.playerBoxImage = dataUrl;
-          this.playerProfile = { ...this.playerProfile, boxImage: dataUrl };
-          const profile = await loadSignedInPlayerProfile();
-          const synced = profile
-            ? await saveSignedInPlayerProfile({ ...profile, boxImage: dataUrl })
-            : null;
-          this.customizationMessage = synced === true
-            ? "플레이어 박스 이미지를 계정과 이 기기에 저장했습니다."
-            : synced === false
-              ? "이 기기에는 적용했지만 계정 저장에 실패했습니다."
-              : "플레이어 박스 이미지를 이 기기에 저장했습니다.";
-        } catch (error) {
-          this.customizationMessage = error instanceof Error ? error.message : "이미지를 적용하지 못했습니다.";
-        } finally {
-          URL.revokeObjectURL(sourceUrl);
-          void this.showProfileCustomization();
-        }
-      };
-      image.onerror = () => {
-        URL.revokeObjectURL(sourceUrl);
-        this.customizationMessage = "이미지를 열지 못했습니다. 다른 파일을 선택해 주세요.";
-        void this.showProfileCustomization();
-      };
-      image.src = sourceUrl;
-    };
-    input.click();
   }
 
   private choosePlayerBoxBackgroundImage() {
