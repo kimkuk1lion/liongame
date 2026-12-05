@@ -102,7 +102,7 @@ export class Lobby extends Scene {
     this.marbleAppearance = loadMarbleAppearance();
     this.playerBoxImage = loadPlayerBoxImage();
     this.playerBoxBackgroundImage = loadPlayerBoxBackgroundImage();
-    startBackgroundMusic();
+    startBackgroundMusic("lobby");
     drawSavannaBackdrop(this, { sunY: 330 });
     this.showMenu();
   }

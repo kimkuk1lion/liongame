@@ -1,4 +1,5 @@
 import { loadSoundSettings } from "./settings";
+import { MUSIC_TRACKS, playTrackStep, stepSeconds, trackLength, type MusicTrackId } from "./music";
 
 export type SoundEffect =
   | "launch"
@@ -20,23 +21,17 @@ let musicTimer: number | null = null;
 let musicStep = 0;
 let nextMusicTime = 0;
 
-const MUSIC_BPM = 122;
-const MUSIC_STEP_SECONDS = 60 / MUSIC_BPM / 2;
-const MUSIC_STEPS_PER_LOOP = 32;
-const MUSIC_CHORDS = [
-  [60, 64, 67], // C major
-  [55, 59, 62], // G major
-  [57, 60, 64], // A minor
-  [53, 57, 60], // F major
-];
-const MUSIC_MELODY: Array<number | null> = [
-  76, 79, 84, 79, 76, 74, 72, 74,
-  79, 83, 86, 83, 79, 76, 74, 76,
-  81, 84, 88, 84, 81, 79, 76, 79,
-  77, 81, 84, 81, 77, 76, 74, 72,
-];
+let currentTrack: MusicTrackId = "lobby";
+let musicIntense = false;
 
-export function startBackgroundMusic() {
+/** Starts the music, switching to `track` (lobby or game) when given. */
+export function startBackgroundMusic(track?: MusicTrackId) {
+  if (track && track !== currentTrack) {
+    currentTrack = track;
+    musicIntense = false;
+    musicStep = 0;
+    if (audioContext) nextMusicTime = audioContext.currentTime + 0.08;
+  }
   const settings = loadSoundSettings();
   if (!settings.bgmEnabled || settings.bgmVolume <= 0) {
     stopBackgroundMusic();
@@ -69,6 +64,11 @@ export function updateBackgroundMusic() {
     return;
   }
   setMusicVolume(settings.bgmVolume);
+}
+
+/** Faster, heavier game music while a lion marble is loose. */
+export function setMusicIntensity(intense: boolean) {
+  musicIntense = intense;
 }
 
 export function stopBackgroundMusic() {
@@ -219,48 +219,15 @@ function setMusicVolume(volume: number) {
 
 function scheduleMusic(context: AudioContext) {
   if (!musicGain) return;
+  const track = MUSIC_TRACKS[currentTrack];
   const scheduleUntil = context.currentTime + 0.12;
+  // After a long pause (tab hidden), skip ahead instead of firing a burst of old notes.
+  if (nextMusicTime < context.currentTime - 0.25) nextMusicTime = context.currentTime + 0.05;
   while (nextMusicTime < scheduleUntil) {
-    scheduleMusicStep(context, musicStep, nextMusicTime);
-    musicStep = (musicStep + 1) % MUSIC_STEPS_PER_LOOP;
-    nextMusicTime += MUSIC_STEP_SECONDS;
+    playTrackStep(context, musicGain, track, musicStep, nextMusicTime, musicIntense);
+    musicStep = (musicStep + 1) % trackLength(track);
+    nextMusicTime += stepSeconds(track, musicIntense);
   }
-}
-
-function scheduleMusicStep(context: AudioContext, step: number, startTime: number) {
-  if (!musicGain) return;
-  const output = musicGain;
-  const delay = Math.max(0, startTime - context.currentTime);
-  const beatInBar = step % 8;
-  const chord = MUSIC_CHORDS[Math.floor(step / 8)];
-
-  if (step % 2 === 0) {
-    const bassRoot = chord[0] - 24;
-    const bassFrequency = midiToFrequency(bassRoot);
-    tone(context, bassFrequency, bassFrequency * 0.92, 0.21, "triangle", 0.24, delay, output);
-    if (beatInBar === 0 || beatInBar === 4) {
-      tone(context, 112, 42, 0.13, "sine", 0.2, delay, output);
-    } else {
-      noise(context, 0.065, 0.09, 2400, delay, output);
-    }
-  }
-
-  if (beatInBar === 0 || beatInBar === 4) {
-    chord.forEach((note, index) => {
-      const frequency = midiToFrequency(note + 12);
-      tone(context, frequency, frequency * 0.995, 0.24, "triangle", 0.055, delay + index * 0.006, output);
-    });
-  }
-
-  const melodyNote = MUSIC_MELODY[step];
-  if (melodyNote !== null) {
-    const frequency = midiToFrequency(melodyNote);
-    tone(context, frequency, frequency * 0.97, 0.16, "sine", 0.1, delay, output);
-  }
-}
-
-function midiToFrequency(note: number) {
-  return 440 * 2 ** ((note - 69) / 12);
 }
 
 function tone(

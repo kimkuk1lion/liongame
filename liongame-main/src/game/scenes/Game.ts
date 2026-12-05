@@ -3,7 +3,7 @@ import { GAME_TOP_MARGIN, GAME_WIDTH, GAME_WINDOW_WIDTH } from "../../constants"
 import { clearSavedProgress, System, type RenderArgs } from "../../system";
 import type { AiDifficulty } from "../ai";
 import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
-import { playSoundEffect, startBackgroundMusic, updateBackgroundMusic } from "../audio";
+import { playSoundEffect, setMusicIntensity, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadPlayerBoxImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
@@ -199,7 +199,7 @@ export class Game extends Scene {
     this.devEndWKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.W);
     this.devLionEKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     const soundSettings = loadSoundSettings();
-    startBackgroundMusic();
+    startBackgroundMusic("game");
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
     drawSavannaBackdrop(this, { sun: false });
@@ -505,6 +505,7 @@ export class Game extends Scene {
         }
 
 
+        setMusicIntensity(args.marbles.some((marble) => marble.alive && marble.lion));
         args.marbles.forEach((marble, i) => {
           const card = scorecards[i];
           if (!card) return;
