@@ -257,7 +257,7 @@ export class Lobby extends Scene {
           computerPlayerIds: Array.from({ length: this.playerCount - 1 }, (_, index) => index + 1),
           aiDifficulty: this.aiDifficulty,
         });
-      }, { tone: "primary", size: TYPE.h1, subtitle: `나 1명 · 컴퓨터 ${this.playerCount - 1}명 · ${map.name}`, icon: "play", iconSize: 76, radius: 50 });
+      }, { tone: "primary", size: TYPE.h1, icon: "play", iconSize: 76, radius: 50 });
       return;
     }
     if (hasSavedProgress(this.playerCount)) {
@@ -267,9 +267,9 @@ export class Lobby extends Scene {
           initialPlayerCount: this.playerCount,
           marbleAppearances: this.getPlayerMarbleAppearances(this.playerCount),
         });
-      }, { tone: "primary", size: TYPE.h1, subtitle: `${this.playerCount}명 · 저장된 경기`, icon: "play", iconSize: 72, radius: 46 });
+      }, { tone: "primary", size: TYPE.h1, icon: "play", iconSize: 72, radius: 46 });
       this.button(CX, 1610, 860, 140, "새 게임", () => this.showNewGameConfirm(), {
-        tone: "neutral", size: TYPE.title, subtitle: `${this.playerCount}명 · ${map.name}`,
+        tone: "neutral", size: TYPE.title,
       });
     } else {
       this.button(CX, 1560, 860, 200, "게임 시작", () => {
@@ -278,7 +278,7 @@ export class Lobby extends Scene {
           initialPlayerCount: this.playerCount,
           marbleAppearances: this.getPlayerMarbleAppearances(this.playerCount),
         });
-      }, { tone: "primary", size: TYPE.h1, subtitle: `${this.playerCount}명 · ${map.name}`, icon: "play", iconSize: 76, radius: 50 });
+      }, { tone: "primary", size: TYPE.h1, icon: "play", iconSize: 76, radius: 50 });
     }
   }
 
@@ -1071,7 +1071,7 @@ export class Lobby extends Scene {
       return;
     }
     this.button(CX, 330, 860, 170, "방 만들기", () => this.showRoomCreateForm(), {
-      tone: "primary", size: TYPE.h2, subtitle: "제목과 비밀번호를 정하고 친구를 초대해요", icon: "plus", iconSize: 64,
+      tone: "primary", size: TYPE.h2, icon: "plus", iconSize: 64,
     });
     this.sectionLabel(500, "참여 가능한 방", this.onlineDirectory ? `${this.onlineListings.length}개 열림` : undefined);
     if (!this.onlineDirectory) {
@@ -1388,7 +1388,7 @@ export class Lobby extends Scene {
         void room.startGame(info).then((sent) => {
           if (sent) this.launchOnlineGame(room, info);
         });
-      }, { tone: "primary", size: TYPE.h1, subtitle: "2~4명이 모이면 시작", icon: "play", iconSize: 72, radius: 50 });
+      }, { tone: "primary", size: TYPE.h1, icon: "play", iconSize: 72, radius: 50 });
     } else {
       this.panel(CX, 1500, CONTENT_WIDTH, 170, { fill: PALETTE.cream, radius: 50 });
       const waiting = this.text(CX, 1492, "방장이 시작하기를 기다리는 중", { size: TYPE.title, color: PALETTE.inkSoft });
