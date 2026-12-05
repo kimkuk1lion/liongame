@@ -45,7 +45,9 @@ type GameLaunchData = {
 };
 
 const CX = GAME_WINDOW_WIDTH / 2;
-const RAIL_LEFT_X = 102;
+const RAIL_LEFT_X = 90;
+/** Item slot size: small enough (even when selected and scaled up) to stay left of the board frame. */
+const ITEM_SLOT = 128;
 const RAIL_RIGHT_X = GAME_WINDOW_WIDTH - 102;
 const ITEM_ICONS: Record<GameItemType, IconKind> = {
   "stability-lens": "gear",
@@ -280,10 +282,10 @@ export class Game extends Scene {
       const detail = GAME_ITEM_DETAILS[type];
       const y = 430 + index * 230;
       const container = this.add.container(RAIL_LEFT_X, y).setDepth(20);
-      const panel = addPanel(this, 0, 0, 160, 160, { fill: detail.color, shade: shiftColor(detail.color, -0.35), radius: 40, depth: 10 });
+      const panel = addPanel(this, 0, 0, ITEM_SLOT, ITEM_SLOT, { fill: detail.color, shade: shiftColor(detail.color, -0.35), radius: 34, depth: 10 });
       const icon = this.add.graphics();
       container.add([panel, icon]);
-      container.setSize(160, 170).setInteractive({ useHandCursor: type !== "stability-lens" });
+      container.setSize(ITEM_SLOT + 20, ITEM_SLOT + 30).setInteractive({ useHandCursor: type !== "stability-lens" });
       container.on("pointerup", () => {
         if (type === "stability-lens" || !canUseCurrentTurn() || uiBlocked()) return;
         if (!system.getCurrentItems().includes(type)) return;
@@ -767,7 +769,7 @@ export class Game extends Scene {
         row.panel.setFill(fill, owned ? shiftColor(detail.color, -0.35) : 0xc9b48f);
         row.panel.setOutline(selected ? PALETTE.sun : owned ? PALETTE.ink : 0xb69c76, selected ? 10 : 5);
         row.icon.clear();
-        drawIcon(row.icon, ITEM_ICONS[type], 0, -6, 70, owned ? PALETTE.white : 0xb69c76);
+        drawIcon(row.icon, ITEM_ICONS[type], 0, -4, 56, owned ? PALETTE.white : 0xb69c76);
         row.container.setAlpha(owned && (activeTurn || type === "stability-lens") ? 1 : owned ? 0.8 : 0.6);
         row.container.setScale(selected ? 1.08 : 1);
       });
