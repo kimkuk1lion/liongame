@@ -663,7 +663,7 @@ export class Lobby extends Scene {
 
     // Live preview of the in-game scorecard: the round badge is the player's marble.
     // Tapping the marble changes the marble, tapping the rest of the card changes the profile.
-    this.panel(CX, 480, CONTENT_WIDTH, 470, { fill: PALETTE.paper });
+    this.panel(CX, 430, CONTENT_WIDTH, 300, { fill: PALETTE.paper });
     const cardX = CX;
     const cardY = 430;
     const cardW = 680;
@@ -691,58 +691,21 @@ export class Lobby extends Scene {
       size: TYPE.label, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 8, originX: 0,
     }), 380);
     this.text(avatarX + 106, cardY + 30, "120점", { size: TYPE.h2, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 9, originX: 0 });
-    fitText(this.text(CX, cardY + 160, unlocked
-      ? ["구슬을 누르면 구슬 사진 바꾸기", "박스를 누르면 이름 · 동물 · 배경 바꾸기"]
-      : ["로그인하면 구슬과 프로필을 바꿀 수 있어요"], {
-      size: TYPE.small, bold: false, color: PALETTE.inkSoft, align: "center",
-    }), 900, 110);
-
-    this.sectionLabel(860, "구슬 고르기");
-    ANIMAL_MARBLE_OPTIONS.forEach((animal, index) => {
-      const column = index % 4;
-      const row = Math.floor(index / 4);
-      const x = CX - 345 + column * 230;
-      const y = 1000 + row * 220;
-      const selected = this.marbleAppearance.kind === "animal" && this.marbleAppearance.animal === animal.id;
-      const locked = !unlocked && animal.id !== "lion";
-      const tile = this.panel(x, y, 210, 200, {
-        fill: selected ? PALETTE.sand : PALETTE.paper,
-        shade: selected ? PALETTE.sunShade : PALETTE.creamShade,
-        outlineWidth: selected ? 8 : 5,
-        radius: 36,
-      });
-      this.keep(this.add.image(x, y - 26, marblePreviewTexture(this, { kind: "animal", animal: animal.id }))
-        .setDisplaySize(108, 108).setAlpha(locked ? 0.4 : 1));
-      this.text(x, y + 58, animal.name, { size: TYPE.small, color: locked ? PALETTE.inkSoft : PALETTE.ink });
-      if (locked) {
-        const badge = this.keep(this.add.graphics());
-        badge.fillStyle(PALETTE.ink, 0.85).fillCircle(x + 62, y - 62, 30);
-        drawIcon(badge, "lock", x + 62, y - 62, 32, PALETTE.white);
-      }
-      this.keep(this.add.rectangle(x, y, 210, 200, 0xffffff, 0.001)
-        .setInteractive({ useHandCursor: true })
-        .on("pointerover", () => tile.setFill(selected ? PALETTE.sand : PALETTE.cream))
-        .on("pointerout", () => tile.setFill(selected ? PALETTE.sand : PALETTE.paper))
-        .on("pointerup", () => {
-          if (locked) { playSoundEffect("ui"); void this.askLoginForCustomization(); return; }
-          void this.selectAnimalMarble(animal.id);
-        }));
-    });
     if (this.customizationMessage) {
-      fitText(this.text(CX, 1470, this.customizationMessage, { size: TYPE.small, color: PALETTE.redShade, wrap: 900 }), 940, 110);
+      fitText(this.text(CX, 650, this.customizationMessage, { size: TYPE.small, color: PALETTE.redShade, wrap: 900 }), 940, 110);
     }
     if (!unlocked) {
       if (!this.customizationMessage) {
-        fitText(this.text(CX, 1470, ["게스트는 기본 사자 구슬과 기본 배경만 쓸 수 있어요.", "로그인하면 모든 구슬과 사진 꾸미기가 열려요."], {
+        fitText(this.text(CX, 650, ["게스트는 기본 사자 구슬과 기본 배경만 쓸 수 있어요.", "로그인하면 모든 구슬과 사진 꾸미기가 열려요."], {
           size: TYPE.small, bold: false, color: PALETTE.inkSoft, wrap: 900, align: "center",
         }), 940, 110);
       }
-      this.button(CX, 1620, 860, 130, "로그인하고 꾸미기", () => { this.scene.start("Auth", { forceLogin: true }); }, {
+      this.button(CX, 800, 860, 130, "로그인하고 꾸미기", () => { this.scene.start("Auth", { forceLogin: true }); }, {
         tone: "primary", icon: "lock", iconSize: 48, size: TYPE.label,
       });
       return;
     }
-    this.button(CX, 1620, 860, 130, "기본 이미지로 되돌리기", () => { void this.resetProfileImages(); }, {
+    this.button(CX, 800, 860, 130, "기본 이미지로 되돌리기", () => { void this.resetProfileImages(); }, {
       tone: "neutral", size: TYPE.label,
     });
   }
