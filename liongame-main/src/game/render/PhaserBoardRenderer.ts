@@ -8,6 +8,7 @@ import { createMarbleArtwork, marbleAppearanceTextureId, marbleTextureKey } from
 import type { MarbleAppearance } from "../settings";
 import { DISPLAY_FONT_FAMILY, FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
 import { drawIcon } from "../uiKit";
+import { LION_CROWN_KEY, LION_MANE_KEY, ensureLionTextures } from "../lionBadge";
 import type { AimPreview, BoardRenderer } from "./BoardRenderer";
 
 const S = GAME_SCALE;
@@ -109,6 +110,8 @@ export class PhaserBoardRenderer implements BoardRenderer {
     shadow: Phaser.GameObjects.Ellipse;
     ring: Phaser.GameObjects.Image;
     art: Phaser.GameObjects.Image;
+    mane: Phaser.GameObjects.Image;
+    crown: Phaser.GameObjects.Image;
     label: Phaser.GameObjects.Text;
   }> = [];
   private phaseThroughIndex: number | null = null;
@@ -121,6 +124,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     private readonly appearances: MarbleAppearance[],
   ) {
     ensureMarbleTextures(scene, appearances);
+    ensureLionTextures(scene);
     this.drawFrame();
     this.board = scene.add.container(boardX, boardY).setDepth(0);
     this.background = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, BACKGROUNDS.moss).setOrigin(0).setTileScale(1.1);
@@ -218,8 +222,12 @@ export class PhaserBoardRenderer implements BoardRenderer {
         stroke: hex(PLAYER_COLOR_SHADES[marble.id % PLAYER_COLOR_SHADES.length]), strokeThickness: 8,
         padding: { top: 6, bottom: 6, left: 2, right: 2 },
       }).setOrigin(0.5);
-      this.marbleLayer.add([shadow, ring, art, label]);
-      this.marbles.push({ shadow, ring, art, label });
+      // Lion marks: a spinning golden mane behind the marble and a crown on top.
+      const mane = this.scene.add.image(0, 0, LION_MANE_KEY).setDisplaySize(84 * S, 84 * S).setVisible(false);
+      this.scene.tweens.add({ targets: mane, angle: 360, duration: 6000, repeat: -1 });
+      const crown = this.scene.add.image(0, 0, LION_CROWN_KEY).setDisplaySize(34 * S, 25 * S).setVisible(false);
+      this.marbleLayer.add([mane, shadow, ring, art, label, crown]);
+      this.marbles.push({ shadow, ring, art, label, mane, crown });
     });
   }
 
@@ -362,6 +370,9 @@ export class PhaserBoardRenderer implements BoardRenderer {
         .setAlpha(marble.alive ? (this.phaseThroughIndex === index ? 0.55 : 1) : 0);
       view.ring.setAlpha(marble.alive ? (this.phaseThroughIndex === index ? 0.55 : 1) : 0);
       view.label.setPosition(marble.x + 17 * S, marble.y + 17 * S).setAlpha(marble.alive ? (myTurn ? 1 : 0.75) : 0);
+      const lion = marble.lion && marble.alive;
+      view.mane.setVisible(lion).setPosition(marble.x, marble.y);
+      view.crown.setVisible(lion).setPosition(marble.x, marble.y - 30 * S);
     });
     this.updateReady();
   }

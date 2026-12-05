@@ -8,6 +8,7 @@ import { marblePreviewTexture } from "../brand";
 import { resolveBoxBackground } from "../profileBackgrounds";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
+import { LION_CROWN_KEY, LION_MANE_KEY, ensureLionTextures } from "../lionBadge";
 import type { PlayerProfile } from "../profile";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
@@ -65,6 +66,7 @@ type Scorecard = {
   score: Phaser.GameObjects.Text;
   chip: Phaser.GameObjects.Graphics;
   chipText: Phaser.GameObjects.Text;
+  lionMarks: Phaser.GameObjects.Image[];
   width: number;
   height: number;
 };
@@ -209,6 +211,7 @@ export class Game extends Scene {
     const cardScale = 0.84;
     const cardY = 14 + (cardHeight * cardScale) / 2;
     const cardsLeft = (GAME_WINDOW_WIDTH - (playerCount * cardWidth * cardScale + (playerCount - 1) * cardGap)) / 2;
+    ensureLionTextures(this);
     const scorecards: Scorecard[] = [];
     for (let i = 0; i < playerCount; i += 1) {
       const cx = cardsLeft + i * (cardWidth * cardScale + cardGap) + (cardWidth * cardScale) / 2;
@@ -225,6 +228,10 @@ export class Game extends Scene {
         }
       }
       const avatarX = -cardWidth / 2 + 54;
+      // Lion marks on the card: a spinning golden mane around the badge and a crown on top.
+      const mane = this.add.image(avatarX, -4, LION_MANE_KEY).setDisplaySize(140, 140).setVisible(false);
+      this.tweens.add({ targets: mane, angle: 360, duration: 6000, repeat: -1 });
+      container.add(mane);
       container.add(this.add.circle(avatarX, -4, 38, PALETTE.white).setStrokeStyle(5, PALETTE.ink, 0.92));
       // The round badge shows the player's own marble.
       container.add(this.add.image(avatarX, -4, marblePreviewTexture(this, this.marbleAppearances[i])).setDisplaySize(72, 72));
@@ -238,8 +245,9 @@ export class Game extends Scene {
       }), textWidth);
       const chip = this.add.graphics();
       const chipText = addText(this, cardWidth / 2 - 56, cardHeight / 2 - 6, "", { size: 26 });
-      container.add([name, score, chip, chipText]);
-      scorecards.push({ container, panel, name, score, chip, chipText, width: cardWidth, height: cardHeight });
+      const crown = this.add.image(avatarX, -60, LION_CROWN_KEY).setDisplaySize(56, 42).setAngle(-12).setVisible(false);
+      container.add([name, score, chip, chipText, crown]);
+      scorecards.push({ container, panel, name, score, chip, chipText, lionMarks: [mane, crown], width: cardWidth, height: cardHeight });
     }
     const setChip = (card: Scorecard, label: string, fill: number, textColor: number) => {
       card.chip.clear();
@@ -471,7 +479,9 @@ export class Game extends Scene {
             this.tweens.add({ targets: card.container, alpha, scale: (active ? 1.06 : 1) * cardScale, duration: 260, ease: "Sine.easeOut" });
           }
           card.container.setDepth(active ? 22 : 20);
-          card.panel.setOutline(PALETTE.ink, 5);
+          const lion = marble.lion && marble.alive;
+          card.panel.setOutline(lion ? PALETTE.sun : PALETTE.ink, lion ? 9 : 5);
+          card.lionMarks.forEach((mark) => mark.setVisible(lion));
           const scoreLabel = `${marble.score}점`;
           if (card.score.text !== scoreLabel) {
             const previous = Number.parseInt(card.score.text, 10) || 0;

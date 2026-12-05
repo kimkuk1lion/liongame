@@ -7,6 +7,7 @@ import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import type { MapObstacle } from "../maps";
 import { MAGNET_RADIUS } from "../Marble";
 import { marbleTextureKey } from "../marbleArtwork";
+import { LION_CROWN_KEY, LION_MANE_HOLE, LION_MANE_KEY, ensureLionTextures } from "../lionBadge";
 import type { MarbleAppearance } from "../settings";
 import { FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
 import { drawIcon } from "../uiKit";
@@ -142,6 +143,8 @@ type MarbleView = {
   group: THREE.Group;
   ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   label: THREE.Sprite;
+  mane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  crown: THREE.Sprite;
   spin: THREE.Quaternion;
   last: { x: number; y: number } | null;
 };
@@ -198,6 +201,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
   ) {
     const { canvas } = sharedRenderer();
     ensureMarbleTextures(scene, appearances);
+    ensureLionTextures(scene);
     this.imageX = boardX - MARGIN;
     this.imageY = boardY - MARGIN;
     if (!scene.textures.exists(TEXTURE_KEY)) scene.textures.addImage(TEXTURE_KEY, canvas as unknown as HTMLImageElement);
@@ -481,6 +485,9 @@ export class ThreeBoardRenderer implements BoardRenderer {
 
   private createMarbles(state: RenderArgs) {
     const geometry = this.track(marbleGeometry());
+    const maneTexture = this.track(canvasTexture(this.scene.textures.get(LION_MANE_KEY).getSourceImage() as HTMLCanvasElement));
+    const crownTexture = this.track(canvasTexture(this.scene.textures.get(LION_CROWN_KEY).getSourceImage() as HTMLCanvasElement));
+    const maneGeometry = this.track(new THREE.PlaneGeometry(MARBLE_R * 2 / LION_MANE_HOLE * 1.05, MARBLE_R * 2 / LION_MANE_HOLE * 1.05));
     state.marbles.forEach((marble, index) => {
       const group = new THREE.Group();
       const material = this.track(new THREE.MeshStandardMaterial({
@@ -497,9 +504,22 @@ export class ThreeBoardRenderer implements BoardRenderer {
       label.scale.set(42, 42, 1);
       label.position.set(17 * S, MARBLE_R * 2 + 4, 17 * S);
       label.renderOrder = 10;
-      group.add(ball, label);
+      // Lion marks: golden mane on the floor around the ball and a crown floating above it.
+      const mane = new THREE.Mesh(maneGeometry, this.track(new THREE.MeshBasicMaterial({
+        map: maneTexture, transparent: true, depthWrite: false,
+      })));
+      mane.rotation.x = -Math.PI / 2;
+      mane.position.y = 1.2;
+      mane.renderOrder = 2;
+      mane.visible = false;
+      const crown = new THREE.Sprite(this.track(new THREE.SpriteMaterial({ map: crownTexture, depthTest: false, transparent: true })));
+      crown.scale.set(40, 30, 1);
+      crown.position.set(0, MARBLE_R * 2 + 22, -MARBLE_R * 0.6);
+      crown.renderOrder = 9;
+      crown.visible = false;
+      group.add(mane, ball, label, crown);
       this.scene3d.add(group);
-      this.marbles.push({ group, ball, label, spin: new THREE.Quaternion(), last: null });
+      this.marbles.push({ group, ball, label, mane, crown, spin: new THREE.Quaternion(), last: null });
     });
   }
 
@@ -696,6 +716,8 @@ export class ThreeBoardRenderer implements BoardRenderer {
         material.needsUpdate = true;
       }
       material.opacity = this.phaseThroughIndex === index ? 0.55 : 1;
+      view.mane.visible = marble.lion;
+      view.crown.visible = marble.lion;
       (view.label.material as THREE.SpriteMaterial).opacity = myTurn ? 1 : 0.75;
     });
   }
@@ -715,6 +737,12 @@ export class ThreeBoardRenderer implements BoardRenderer {
     if (this.destroyed) return;
     const now = performance.now();
     const t = now / 1000;
+    // Lion manes spin slowly; crowns bob.
+    this.marbles.forEach((view) => {
+      if (!view.mane.visible) return;
+      view.mane.rotation.z = t * 1.05;
+      view.crown.position.y = MARBLE_R * 2 + 22 + Math.sin(t * 3) * 4;
+    });
     // Pulsing rings.
     const pulse = (Math.sin(t * Math.PI * 2 / 1.3) + 1) / 2;
     this.targetRing.scale.setScalar(1 + pulse * 0.18);
