@@ -48,7 +48,7 @@ const CX = GAME_WINDOW_WIDTH / 2;
 const RAIL_LEFT_X = 90;
 /** Item slot size: small enough (even when selected and scaled up) to stay left of the board frame. */
 const ITEM_SLOT = 128;
-const RAIL_RIGHT_X = GAME_WINDOW_WIDTH - 102;
+const RAIL_RIGHT_X = GAME_WINDOW_WIDTH - 90;
 const ITEM_ICONS: Record<GameItemType, IconKind> = {
   "stability-lens": "gear",
   "obstacle-kit": "plus",
@@ -306,14 +306,14 @@ export class Game extends Scene {
 
     /* -------------------------------------------------------- right rail */
     let guideLayer: Phaser.GameObjects.Container | null = null;
-    addButton(this, RAIL_RIGHT_X, 300, 160, 160, "메뉴", () => openMenu(), {
-      tone: "neutral", layout: "stack", icon: "gear", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
+    addButton(this, RAIL_RIGHT_X, 300, ITEM_SLOT, ITEM_SLOT + 8, "메뉴", () => openMenu(), {
+      tone: "neutral", layout: "stack", icon: "gear", iconSize: 48, size: 26, radius: 34, sound: () => playSoundEffect("ui"),
     }).setDepth(20);
-    addButton(this, RAIL_RIGHT_X, 500, 160, 160, "방법", () => { guideLayer = openGameGuide(this); }, {
-      tone: "neutral", layout: "stack", icon: "book", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
+    addButton(this, RAIL_RIGHT_X, 500, ITEM_SLOT, ITEM_SLOT + 8, "방법", () => { guideLayer = openGameGuide(this); }, {
+      tone: "neutral", layout: "stack", icon: "book", iconSize: 48, size: 26, radius: 34, sound: () => playSoundEffect("ui"),
     }).setDepth(20);
-    addButton(this, RAIL_RIGHT_X, 700, 160, 160, "아이템", () => { guideLayer = openItemGuide(this); }, {
-      tone: "neutral", layout: "stack", icon: "magnet", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
+    addButton(this, RAIL_RIGHT_X, 700, ITEM_SLOT, ITEM_SLOT + 8, "아이템", () => { guideLayer = openItemGuide(this); }, {
+      tone: "neutral", layout: "stack", icon: "magnet", iconSize: 48, size: 26, radius: 34, sound: () => playSoundEffect("ui"),
     }).setDepth(20);
 
     /* -------------------------------------------------------- status bar */
