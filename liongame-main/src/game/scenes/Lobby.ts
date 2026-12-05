@@ -151,7 +151,7 @@ export class Lobby extends Scene {
 
   private showMenu() {
     this.clearView();
-    const mascot = addMascot(this, CX, 340, 250, this.marbleAppearance);
+    const mascot = addMascot(this, CX, 340, 250, { kind: "animal", animal: "lion" });
     this.keep(mascot.shadow);
     this.keep(mascot.marble);
     addLogo(this, CX, 600, { subtitle: "당기고, 놓고, 홀인!" }).forEach((object) => this.keep(object));
