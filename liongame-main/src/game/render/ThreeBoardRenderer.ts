@@ -139,6 +139,70 @@ function marbleGeometry() {
   return geometry;
 }
 
+/**
+ * The marble sphere cut into curved glass pieces (triangles grouped by the nearest of a
+ * few fixed directions). Each piece is centred on its own middle and remembers the
+ * direction it flies off in. Built once and shared by every capture.
+ */
+type ShardShape = { geometry: THREE.BufferGeometry; offset: THREE.Vector3 };
+let shardShapes: ShardShape[] | null = null;
+function marbleShardShapes(): ShardShape[] {
+  if (shardShapes) return shardShapes;
+  const sphere = marbleGeometry().toNonIndexed();
+  const position = sphere.getAttribute("position");
+  const normal = sphere.getAttribute("normal");
+  const uv = sphere.getAttribute("uv");
+  // Fixed, evenly spread seed directions (golden-angle spiral) so pieces look alike on every device.
+  const count = 10;
+  const seeds = Array.from({ length: count }, (_, i) => {
+    const y = 1 - ((i + 0.5) / count) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * 2.399963;
+    return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+  });
+  const buckets: number[][] = seeds.map(() => []);
+  const center = new THREE.Vector3();
+  for (let tri = 0; tri < position.count; tri += 3) {
+    center.set(0, 0, 0);
+    for (let k = 0; k < 3; k += 1) center.add(new THREE.Vector3().fromBufferAttribute(position, tri + k));
+    center.normalize();
+    let best = 0;
+    seeds.forEach((seed, index) => { if (seed.dot(center) > seeds[best].dot(center)) best = index; });
+    buckets[best].push(tri);
+  }
+  sphere.dispose();
+  shardShapes = buckets.filter((tris) => tris.length > 0).map((tris) => {
+    const pos = new Float32Array(tris.length * 9);
+    const nor = new Float32Array(tris.length * 9);
+    const uvs = new Float32Array(tris.length * 6);
+    const middle = new THREE.Vector3();
+    tris.forEach((tri, t) => {
+      for (let k = 0; k < 3; k += 1) {
+        const i = tri + k;
+        pos.set([position.getX(i), position.getY(i), position.getZ(i)], (t * 3 + k) * 3);
+        nor.set([normal.getX(i), normal.getY(i), normal.getZ(i)], (t * 3 + k) * 3);
+        uvs.set([uv.getX(i), uv.getY(i)], (t * 3 + k) * 2);
+        middle.x += position.getX(i); middle.y += position.getY(i); middle.z += position.getZ(i);
+      }
+    });
+    middle.divideScalar(tris.length * 3);
+    for (let i = 0; i < pos.length; i += 3) { pos[i] -= middle.x; pos[i + 1] -= middle.y; pos[i + 2] -= middle.z; }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    return { geometry, offset: middle };
+  });
+  return shardShapes;
+}
+
+type FlyingShard = {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  velocity: THREE.Vector3;
+  spinAxis: THREE.Vector3;
+  spinSpeed: number;
+};
+
 type MarbleView = {
   group: THREE.Group;
   ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
@@ -192,6 +256,8 @@ export class ThreeBoardRenderer implements BoardRenderer {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pickPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -MARBLE_R);
   private readonly onPrerender = () => this.draw();
+  private shatters: Array<{ born: number; shards: FlyingShard[]; material: THREE.MeshStandardMaterial }> = [];
+  private lastDraw = 0;
   private destroyed = false;
 
   constructor(
@@ -743,6 +809,9 @@ export class ThreeBoardRenderer implements BoardRenderer {
     if (this.destroyed) return;
     const now = performance.now();
     const t = now / 1000;
+    const dt = Math.min(0.05, this.lastDraw ? (now - this.lastDraw) / 1000 : 0.016);
+    this.lastDraw = now;
+    if (this.shatters.length) this.updateShatters(now, dt);
     // Lion manes spin slowly; crowns bob.
     this.marbles.forEach((view) => {
       if (!view.mane.visible) return;
@@ -917,7 +986,69 @@ export class ThreeBoardRenderer implements BoardRenderer {
   }
 
   playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
-    playCaptureEffect(this.scene, this.effectAt(point), victimIndex, points);
+    playCaptureEffect(this.scene, this.effectAt(point), victimIndex, points, false);
+    this.shatterMarble(point, victimIndex);
+  }
+
+  /** The caught marble bursts into curved glass pieces of itself that spin, drop and fade. */
+  private shatterMarble(point: { x: number; y: number }, victimIndex: number) {
+    // Keep at most two bursts alive so a multi-catch stays light on phones.
+    while (this.shatters.length >= 2) this.removeShatter(this.shatters[0]);
+    const view = this.marbles[victimIndex];
+    const material = new THREE.MeshStandardMaterial({
+      map: this.marbleTexture(victimIndex, false), roughness: 0.15, metalness: 0.05,
+      envMap: sharedRenderer().environment, envMapIntensity: 0.9,
+      transparent: true, side: THREE.DoubleSide,
+    });
+    const orientation = view ? view.ball.quaternion.clone() : new THREE.Quaternion();
+    const origin = new THREE.Vector3(wx(point.x), MARBLE_R, wz(point.y));
+    const shards = marbleShardShapes().map(({ geometry, offset }) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = true;
+      const direction = offset.clone().applyQuaternion(orientation);
+      mesh.position.copy(origin).add(direction);
+      mesh.quaternion.copy(orientation);
+      this.scene3d.add(mesh);
+      const out = direction.clone().normalize();
+      const speed = 260 + Math.random() * 200;
+      const velocity = new THREE.Vector3(out.x * speed, 220 + Math.max(0, out.y) * 260 + Math.random() * 120, out.z * speed);
+      const spinAxis = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      return { mesh, velocity, spinAxis, spinSpeed: 8 + Math.random() * 14 };
+    });
+    this.shatters.push({ born: performance.now(), shards, material });
+  }
+
+  private removeShatter(shatter: { shards: FlyingShard[]; material: THREE.MeshStandardMaterial }) {
+    shatter.shards.forEach(({ mesh }) => mesh.removeFromParent());
+    shatter.material.dispose();
+    this.shatters = this.shatters.filter((item) => item !== shatter);
+  }
+
+  /** Moves the flying glass pieces: gravity, a small bounce on the floor, then fade out. */
+  private updateShatters(now: number, dt: number) {
+    const life = 1100;
+    [...this.shatters].forEach((shatter) => {
+      const age = now - shatter.born;
+      if (age > life) {
+        this.removeShatter(shatter);
+        return;
+      }
+      shatter.material.opacity = age < 650 ? 1 : 1 - (age - 650) / (life - 650);
+      const turn = new THREE.Quaternion();
+      shatter.shards.forEach((shard) => {
+        shard.velocity.y -= 1500 * dt;
+        shard.mesh.position.addScaledVector(shard.velocity, dt);
+        if (shard.mesh.position.y < 3) {
+          shard.mesh.position.y = 3;
+          shard.velocity.y = Math.abs(shard.velocity.y) * 0.35;
+          shard.velocity.x *= 0.6;
+          shard.velocity.z *= 0.6;
+          shard.spinSpeed *= 0.6;
+        }
+        turn.setFromAxisAngle(shard.spinAxis, shard.spinSpeed * dt);
+        shard.mesh.quaternion.premultiply(turn);
+      });
+    });
   }
 
   /* -------------------------------------------------------------- utils */
@@ -945,6 +1076,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
     this.image.destroy();
     [...this.obstacleViews, ...this.installedViews].forEach(({ mesh }) => this.disposeObject(mesh));
     this.pickupViews.forEach((view) => view.removeFromParent());
+    [...this.shatters].forEach((shatter) => this.removeShatter(shatter));
     this.disposables.forEach((item) => item.dispose());
     this.scene3d.clear();
     // Leave a clear canvas behind for the next match.

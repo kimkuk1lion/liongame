@@ -584,7 +584,7 @@ export function playImpactEffect(scene: Scene, fx: Phaser.GameObjects.Container,
   scene.time.delayedCall(life, () => fx.destroy(true));
 }
 
-export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number) {
+export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number, flatShards = true) {
   const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
   const shade = PLAYER_COLOR_SHADES[victimIndex % PLAYER_COLOR_SHADES.length];
 
@@ -595,8 +595,8 @@ export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container
   scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
   scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
 
-  // Glass shards in the victim's colour fly out, spin and fall away.
-  const shardCount = 16;
+  // Glass shards in the victim's colour fly out, spin and fall away (the 3D board breaks the real marble instead, so fewer here).
+  const shardCount = flatShards ? 16 : 6;
   for (let i = 0; i < shardCount; i += 1) {
     const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.5;
     const distance = (90 + Math.random() * 90) * S;
