@@ -30,6 +30,8 @@ export type GameMap = {
   obstacles: MapObstacle[];
 };
 
+// Every map's first hole sits at the same spot, centred above the start line,
+// so the opening shot is the same length on every map (see startPositions).
 const BASE_GAME_MAPS: GameMap[] = [
   {
     name: "초원",
@@ -60,7 +62,7 @@ const BASE_GAME_MAPS: GameMap[] = [
     obstacleHighlight: 0xc6ccc0,
     obstacleMaterial: "stone",
     holes: [
-      { id: 0, x: 120, y: 1100 },
+      { id: 0, x: 300, y: 950 },
       { id: 1, x: 480, y: 900 },
       { id: 2, x: 120, y: 700 },
       { id: 3, x: 480, y: 500 },
@@ -82,7 +84,7 @@ const BASE_GAME_MAPS: GameMap[] = [
     obstacleHighlight: 0xe0c084,
     obstacleMaterial: "sandstone",
     holes: [
-      { id: 0, x: 300, y: 1100 },
+      { id: 0, x: 300, y: 950 },
       { id: 1, x: 150, y: 870 },
       { id: 2, x: 450, y: 650 },
       { id: 3, x: 150, y: 430 },

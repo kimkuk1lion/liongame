@@ -2,7 +2,41 @@ import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../constants";
 import type { GameMap, MapObstacle } from "./maps";
 import type { GameItemType } from "./items";
 
-const SPAWN_Y = 1200 * GAME_SCALE;
+/** Distance from every starting marble to the first hole. */
+const START_DISTANCE = 255 * GAME_SCALE;
+const START_SPACING = 105 * GAME_SCALE;
+/** Free lane around the straight line from each start to the first hole. */
+const START_LANE = 60 * GAME_SCALE;
+
+/**
+ * Starting spots for `count` marbles: side by side on an arc centred on the first hole,
+ * so every player is exactly START_DISTANCE away from it.
+ */
+export function startPositions(map: GameMap, count: number) {
+  const hole = map.holes[0];
+  return Array.from({ length: count }, (_, index) => {
+    const dx = (index - (count - 1) / 2) * START_SPACING;
+    return { x: hole.x + dx, y: hole.y + Math.sqrt(START_DISTANCE ** 2 - dx ** 2) };
+  });
+}
+
+/** True when the point is inside the opening lane of any player count (2–4 players). */
+function inStartLane(x: number, y: number, extra: number, map: GameMap) {
+  const hole = map.holes[0];
+  for (const count of [2, 3, 4]) {
+    for (const start of startPositions(map, count)) {
+      if (distanceToSegment(x, y, start.x, start.y, hole.x, hole.y) < START_LANE + extra) return true;
+    }
+  }
+  return false;
+}
+
+function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+}
 
 /** Builds a compact, repeatable layout so every player in a match sees the same obstacles. */
 export function createObstacleLayout(map: GameMap, seed: number): MapObstacle[] {
@@ -111,9 +145,9 @@ function isSafe(candidate: MapObstacle, placed: MapObstacle[], map: GameMap) {
 
   // Keep every supported player count's opening shot to hole one clear.
   for (const playerCount of [2, 3, 4]) {
-    for (let player = 0; player < playerCount; player += 1) {
-      const startX = GAME_WIDTH / 2 + (player - (playerCount - 1) / 2) * 105 * GAME_SCALE;
-      if (segmentHitsExpandedRect(startX, SPAWN_Y, map.holes[0].x, map.holes[0].y, candidate, 55 * GAME_SCALE)) return false;
+    for (const start of startPositions(map, playerCount)) {
+      if (segmentHitsExpandedRect(start.x, start.y, map.holes[0].x, map.holes[0].y, candidate, START_LANE)) return false;
+      if (Math.hypot(candidate.x - start.x, candidate.y - start.y) < radius + 60 * GAME_SCALE) return false;
     }
   }
   return candidate.x > radius + 18 * GAME_SCALE && candidate.x < GAME_WIDTH - radius - 18 * GAME_SCALE
@@ -155,8 +189,9 @@ function seededRandom(seed: number) {
 type ItemSpot = { id: string; type: GameItemType; x: number; y: number };
 
 const ITEM_ROUTE_BANDS: Record<GameItemType, number[]> = {
-  // Which hole-to-hole stretches each item may appear on (-1 = start to hole 1).
-  "stability-lens": [-1, 0, 1],
+  // Which hole-to-hole stretches each item may appear on (0 = hole 1 to hole 2).
+  // Nothing goes between the start and hole 1: the opening shot stays clear.
+  "stability-lens": [0, 1],
   "obstacle-kit": [1, 2, 3],
   "phase-shot": [2, 3, 4],
   magnet: [0, 1, 2, 3],
@@ -175,14 +210,12 @@ export function createItemLayout(
 ): ItemSpot[] {
   const random = seededRandom((seed ^ 0x9e3779b9) >>> 0);
   const placed: ItemSpot[] = [];
-  const start = { x: GAME_WIDTH / 2, y: SPAWN_Y };
-
-  const allBands = Array.from({ length: map.holes.length }, (_, index) => index - 1);
+  const allBands = Array.from({ length: map.holes.length - 1 }, (_, index) => index);
   for (const item of fallback) {
     const preferred = ITEM_ROUTE_BANDS[item.type].filter((band) => band < map.holes.length - 1);
     // Try the item's own stretch of the route first, then anywhere along the route.
-    const spot = pickItemSpot(preferred, map, obstacles, placed, start, random)
-      ?? pickItemSpot(allBands, map, obstacles, placed, start, random);
+    const spot = pickItemSpot(preferred, map, obstacles, placed, random)
+      ?? pickItemSpot(allBands, map, obstacles, placed, random);
     placed.push(spot ? { ...item, x: spot.x, y: spot.y } : { ...item });
   }
   return placed;
@@ -193,14 +226,13 @@ function pickItemSpot(
   map: GameMap,
   obstacles: readonly MapObstacle[],
   placed: readonly ItemSpot[],
-  start: { x: number; y: number },
   random: () => number,
 ) {
   const S = GAME_SCALE;
   let best: { x: number; y: number; score: number } | null = null;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     const band = bands[Math.floor(random() * bands.length)] ?? 0;
-    const from = band < 0 ? start : map.holes[band];
+    const from = map.holes[band];
     const to = map.holes[band + 1];
     const progress = 0.25 + random() * 0.5;
     const dx = to.x - from.x;
@@ -223,7 +255,8 @@ function isGoodItemSpot(x: number, y: number, map: GameMap, obstacles: readonly 
   const S = GAME_SCALE;
   const margin = 40 * S;
   if (x < margin || x > GAME_WIDTH - margin || y < margin || y > GAME_HEIGHT - margin) return false;
-  if (y > SPAWN_Y - 90 * S) return false; // not on the starting line
+  if (inStartLane(x, y, 30 * S, map)) return false; // not on the opening shot or the start line
+  if (startPositions(map, 4).some((start) => Math.hypot(x - start.x, y - start.y) < 90 * S)) return false;
   if (map.holes.some((hole) => Math.hypot(x - hole.x, y - hole.y) < 80 * S)) return false;
   if (obstacles.some((obstacle) => Math.hypot(x - obstacle.x, y - obstacle.y) < Math.hypot(obstacle.width, obstacle.height) / 2 + 42 * S)) return false;
   if (placed.some((other) => Math.hypot(x - other.x, y - other.y) < 190 * S)) return false;

@@ -4,7 +4,7 @@ import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "./constants";
 import type { SoundEffect } from "./game/audio";
 import { GAME_MAPS, type GameMap, type Hole } from "./game/maps";
 import { GAME_ITEM_SPAWNS, type GameItemPickup, type GameItemType } from "./game/items";
-import { createItemLayout, createObstacleLayout } from "./game/obstacleLayout";
+import { createItemLayout, createObstacleLayout, startPositions } from "./game/obstacleLayout";
 
 export type RenderArgs = {
   turn: number;
@@ -132,10 +132,9 @@ export class System {
     this.itemPickups = this.createItemPickups();
     this.playerItems = Array.from({ length: marbleCount }, () => []);
     this.stabilityLensOwners = Array.from({ length: marbleCount }, () => false);
-    for (let i = 0; i < marbleCount; i += 1) {
-      const startX = GAME_WIDTH / 2 + (i - (marbleCount - 1) / 2) * 105 * GAME_SCALE;
-      this.marbles.push(new Marble(i, startX, 1200 * GAME_SCALE, false, 0, true, true));
-    }
+    startPositions(GAME_MAPS[this.mapIndex], marbleCount).forEach((start, i) => {
+      this.marbles.push(new Marble(i, start.x, start.y, false, 0, true, true));
+    });
     options.initialScores?.forEach((score, i) => {
       if (i < this.marbles.length && Number.isInteger(score) && score >= 0) {
         this.marbles[i].score = score;
