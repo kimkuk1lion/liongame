@@ -321,6 +321,14 @@ export class System {
     return this.stabilityLensOwners[this.turn] ?? false;
   }
 
+  getItemsOf(playerIndex: number) {
+    return [...(this.playerItems[playerIndex] ?? [])];
+  }
+
+  hasStabilityLensOf(playerIndex: number) {
+    return this.stabilityLensOwners[playerIndex] ?? false;
+  }
+
   canPlaceObstacle(x: number, y: number) {
     if (this.state !== "wait_move" || !this.obstaclesEnabled || !this.playerItems[this.turn]?.includes("obstacle-kit")) {
       return false;

@@ -67,6 +67,8 @@ type Scorecard = {
   chip: Phaser.GameObjects.Graphics;
   chipText: Phaser.GameObjects.Text;
   lionMarks: Phaser.GameObjects.Image[];
+  items: Phaser.GameObjects.Container;
+  itemsKey: string;
   width: number;
   height: number;
 };
@@ -246,8 +248,10 @@ export class Game extends Scene {
       const chip = this.add.graphics();
       const chipText = addText(this, cardWidth / 2 - 56, cardHeight / 2 - 6, "", { size: 26 });
       const crown = this.add.image(avatarX, -60, LION_CROWN_KEY).setDisplaySize(56, 42).setAngle(-12).setVisible(false);
-      container.add([name, score, chip, chipText, crown]);
-      scorecards.push({ container, panel, name, score, chip, chipText, lionMarks: [mane, crown], width: cardWidth, height: cardHeight });
+      // Items this player picked up, as small badges under the card.
+      const items = this.add.container(0, cardHeight / 2 + 34);
+      container.add([name, score, chip, chipText, crown, items]);
+      scorecards.push({ container, panel, name, score, chip, chipText, lionMarks: [mane, crown], items, itemsKey: "", width: cardWidth, height: cardHeight });
     }
     const setChip = (card: Scorecard, label: string, fill: number, textColor: number) => {
       card.chip.clear();
@@ -482,6 +486,34 @@ export class Game extends Scene {
           const lion = marble.lion && marble.alive;
           card.panel.setOutline(lion ? PALETTE.sun : PALETTE.ink, lion ? 9 : 5);
           card.lionMarks.forEach((mark) => mark.setVisible(lion));
+          const owned = [
+            ...(args.stabilityLensOwners[i] ? ["stability-lens" as GameItemType] : []),
+            ...(args.playerItems[i] ?? []),
+          ];
+          const itemsKey = owned.join(",");
+          if (card.itemsKey !== itemsKey) {
+            const gained = owned.filter((type) => !card.itemsKey.split(",").includes(type));
+            card.itemsKey = itemsKey;
+            card.items.removeAll(true);
+            const size = 50;
+            const step = size + 8;
+            owned.forEach((type, slot) => {
+              const detail = GAME_ITEM_DETAILS[type];
+              const badge = this.add.container((slot - (owned.length - 1) / 2) * step, 0);
+              const g = this.add.graphics();
+              g.fillStyle(PALETTE.ink, 0.3).fillCircle(0, 4, size / 2);
+              g.fillStyle(detail.color, 1).fillCircle(0, 0, size / 2);
+              g.lineStyle(4, PALETTE.ink, 1).strokeCircle(0, 0, size / 2);
+              drawIcon(g, ITEM_ICONS[type], 0, 0, size * 0.62, PALETTE.white);
+              badge.add(g);
+              card.items.add(badge);
+              if (gained.includes(type)) {
+                // New pickup pops in.
+                badge.setScale(0);
+                this.tweens.add({ targets: badge, scale: 1, duration: 380, ease: "Back.easeOut" });
+              }
+            });
+          }
           const scoreLabel = `${marble.score}점`;
           if (card.score.text !== scoreLabel) {
             const previous = Number.parseInt(card.score.text, 10) || 0;
@@ -734,10 +766,23 @@ export class Game extends Scene {
     };
     this.input.keyboard?.on("keydown-ESC", cancelItemPlacement);
     this.events.once("shutdown", () => this.input.keyboard?.off("keydown-ESC", cancelItemPlacement));
+    // The item rail shows one player's own items: online, always this device's player;
+    // locally, whoever is playing now (or the last person who played, during an AI turn).
+    let lastHumanTurn = 0;
+    const itemHudPlayer = () => {
+      const turn = system.getOnlineSnapshot().turn;
+      if (this.onlineRoom) {
+        const mine = this.onlinePlayerIds.indexOf(this.onlineRoom.playerId);
+        return mine >= 0 ? mine : turn;
+      }
+      if (!this.computerPlayerIds.includes(turn)) lastHumanTurn = turn;
+      return lastHumanTurn;
+    };
     refreshItemHud = () => {
-      const items = system.getCurrentItems();
+      const hudPlayer = itemHudPlayer();
+      const items = system.getItemsOf(hudPlayer);
       const activeTurn = canUseCurrentTurn();
-      const hasLens = system.hasCurrentStabilityLens();
+      const hasLens = system.hasStabilityLensOf(hudPlayer);
       (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type) => {
         const row = itemRows.get(type)!;
         const detail = GAME_ITEM_DETAILS[type];
