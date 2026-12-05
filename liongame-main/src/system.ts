@@ -37,6 +37,7 @@ type SavedProgress = {
   installedObstacles?: GameMap["obstacles"];
   obstacleSeed?: number;
   mapObstacles?: GameMap["obstacles"];
+  turnOrder?: number[];
 };
 
 export type GameSnapshot = {
@@ -52,6 +53,7 @@ export type GameSnapshot = {
   installedObstacles?: GameMap["obstacles"];
   obstacleSeed?: number;
   mapObstacles?: GameMap["obstacles"];
+  turnOrder?: number[];
 };
 
 export type SystemOptions = {
@@ -62,6 +64,8 @@ export type SystemOptions = {
   persistProgress?: boolean;
   onSoundEffect?: (effect: SoundEffect) => void;
   obstacleSeed?: number;
+  /** Player indices in the order they take turns; the first one starts. */
+  turnOrder?: number[];
   onObstacleRotation?: (obstacles: readonly GameMap["obstacles"][number][]) => void;
   /** Called when the lion swallows a marble, with the victim's board position. */
   onCapture?: (capture: { x: number; y: number; victimId: number; lionId: number }) => void;
@@ -110,6 +114,7 @@ export class System {
   private installedObstacles: GameMap["obstacles"] = [];
   private obstacleSeed: number;
   private mapObstacles: GameMap["obstacles"] = [];
+  private turnOrder: number[] = [];
 
   constructor(
     private marbleCount: number,
@@ -123,6 +128,8 @@ export class System {
     this.obstaclesEnabled = options.obstaclesEnabled ?? true;
     this.persistProgress = options.persistProgress ?? true;
     this.obstacleSeed = options.obstacleSeed ?? randomSeed();
+    this.turnOrder = validTurnOrder(options.turnOrder, marbleCount) ?? Array.from({ length: marbleCount }, (_, index) => index);
+    this.turn = this.turnOrder[0];
     const initialMapIndex = options.initialMapIndex ?? 0;
     if (Number.isInteger(initialMapIndex) && initialMapIndex >= 0 && initialMapIndex < GAME_MAPS.length) {
       this.mapIndex = initialMapIndex;
@@ -386,8 +393,10 @@ export class System {
   }
 
   private nextTurn() {
+    let position = Math.max(0, this.turnOrder.indexOf(this.turn));
     for (let checked = 0; checked < this.marbleCount; checked += 1) {
-      this.turn = (this.turn + 1) % this.marbleCount;
+      position = (position + 1) % this.marbleCount;
+      this.turn = this.turnOrder[position];
       if (this.marbles[this.turn].alive) {
         this.onSoundEffect?.("turn");
         return;
@@ -488,6 +497,7 @@ export class System {
       ?? (saved.version <= 3 ? GAME_MAPS[this.mapIndex].obstacles.map((obstacle) => ({ ...obstacle }))
         : createObstacleLayout(GAME_MAPS[this.mapIndex], this.obstacleSeed));
     this.turn = saved.turn;
+    this.turnOrder = validTurnOrder(saved.turnOrder, this.marbleCount) ?? this.turnOrder;
     this.hasStarted = saved.hasStarted;
     saved.marbles.forEach((savedMarble, i) => {
       Object.assign(this.marbles[i], savedMarble);
@@ -507,6 +517,7 @@ export class System {
         mapObstacles: this.mapObstacles.map((obstacle) => ({ ...obstacle })),
         mapIndex: this.mapIndex,
         turn: this.turn,
+        turnOrder: [...this.turnOrder],
         hasStarted: this.hasStarted,
         marbles: this.marbles.map(({ id, x, y, lion, hole, alive, inHole, score }) => ({
           id,
@@ -603,6 +614,7 @@ export class System {
       installedObstacles: this.installedObstacles.map((obstacle) => ({ ...obstacle })),
       obstacleSeed: this.obstacleSeed,
       mapObstacles: this.mapObstacles.map((obstacle) => ({ ...obstacle })),
+      turnOrder: [...this.turnOrder],
     };
   }
 
@@ -619,6 +631,7 @@ export class System {
       this.physicsTimer = null;
     }
     this.turn = snapshot.turn;
+    this.turnOrder = validTurnOrder(snapshot.turnOrder, this.marbleCount) ?? this.turnOrder;
     this.mapIndex = snapshot.mapIndex;
     if (snapshot.mapObstacles) this.mapObstacles = snapshot.mapObstacles.map((obstacle) => ({ ...obstacle }));
     if (snapshot.obstacleSeed !== undefined) this.obstacleSeed = snapshot.obstacleSeed;
@@ -774,3 +787,29 @@ function segmentIntersectsObstacle(x1: number, y1: number, x2: number, y2: numbe
   return max > 0 && min < 1;
 }
 
+
+function validTurnOrder(order: unknown, count: number): number[] | null {
+  if (!Array.isArray(order) || order.length !== count) return null;
+  const seen = new Set(order);
+  return seen.size === count && order.every((index) => Number.isInteger(index) && index >= 0 && index < count)
+    ? [...order]
+    : null;
+}
+
+/** Shuffled turn order. The same seed gives the same order on every device. */
+export function createTurnOrder(count: number, seed: number) {
+  let state = (seed ^ 0x9e3779b9) >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const order = Array.from({ length: count }, (_, index) => index);
+  for (let index = count - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [order[index], order[swap]] = [order[swap], order[index]];
+  }
+  return order;
+}

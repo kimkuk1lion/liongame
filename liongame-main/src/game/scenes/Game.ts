@@ -1,6 +1,6 @@
 import { Scene } from "phaser";
 import { GAME_TOP_MARGIN, GAME_WIDTH, GAME_WINDOW_WIDTH } from "../../constants";
-import { clearSavedProgress, System, type RenderArgs } from "../../system";
+import { clearSavedProgress, createTurnOrder, System, type RenderArgs } from "../../system";
 import type { AiDifficulty } from "../ai";
 import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, setMusicIntensity, startBackgroundMusic, updateBackgroundMusic } from "../audio";
@@ -372,7 +372,9 @@ export class Game extends Scene {
       tone: "go", icon: "play", iconSize: 60, size: TYPE.h2, sound: () => playSoundEffect("ui"),
     }));
     const openMenu = () => menuLayer.setVisible(true);
-    const uiBlocked = () => menuLayer.visible || Boolean(guideLayer?.active);
+    // True while the turn-order race plays at the start of a match.
+    let introActive = !this.resumeSavedGame;
+    const uiBlocked = () => introActive || menuLayer.visible || Boolean(guideLayer?.active);
 
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
@@ -417,6 +419,7 @@ export class Game extends Scene {
     };
 
 
+    const turnOrder = createTurnOrder(this.initialPlayerCount, this.obstacleSeed ?? randomObstacleSeed());
     const system = new System(
       this.initialPlayerCount,
       (args) => {
@@ -500,6 +503,8 @@ export class Game extends Scene {
         persistProgress: !this.onlineRoom && this.computerPlayerIds.length === 0,
         onSoundEffect: playSoundEffect,
         obstacleSeed: this.obstacleSeed,
+        // Online players share the seed, so everyone gets the same order.
+        turnOrder,
         onObstacleRotation: (obstacles) => renderer.updateObstacleRotations(obstacles),
         onCapture: ({ x, y, victimId }) => renderer.playCapture({ x, y }, victimId, SCORE_RULES.lionCapture),
         onImpact: (impact) => renderer.playImpact(impact),
@@ -854,7 +859,7 @@ export class Game extends Scene {
     this.input.on("pointerupoutside", finishDrag);
 
     runComputerTurn = (turn: number) => {
-      if (this.computerPlayerIds.length === 0 || this.aiTurnScheduled !== turn) return;
+      if (this.computerPlayerIds.length === 0 || this.aiTurnScheduled !== turn || introActive) return;
       const snapshot = system.getOnlineSnapshot();
       if (snapshot.state !== "wait_move" || snapshot.turn !== turn) return;
       const marble = snapshot.marbles[turn];
@@ -896,6 +901,100 @@ export class Game extends Scene {
 
     system.render();
     this.events.once("shutdown", () => renderer.destroy());
+    if (introActive) {
+      this.playTurnRace(turnOrder, () => {
+        introActive = false;
+        playSoundEffect("turn");
+        // Let a computer player whose turn it is start now.
+        this.aiTurnScheduled = null;
+        system.render();
+      });
+    }
+  }
+
+  /**
+   * Short marble race that shows the turn order. The order is already decided;
+   * finishing place = turn position. Tapping skips it.
+   */
+  private playTurnRace(order: number[], onDone: () => void) {
+    const count = order.length;
+    const layer = this.add.container(0, 0).setDepth(450);
+    const laneGap = 150;
+    const panelHeight = count * laneGap + 250;
+    const top = 900 - panelHeight / 2;
+    const startX = CX - 330;
+    const finishX = CX + 250;
+    const scrim = addScrim(this, 0.55);
+    layer.add(scrim);
+    layer.add(addPanel(this, CX, 900, 960, panelHeight, { fill: PALETTE.paper, radius: 60 }));
+    layer.add(addText(this, CX, top + 90, "누가 먼저 칠까?", { size: TYPE.h2, display: true }));
+    const finishLine = this.add.graphics();
+    const lineTop = top + 160;
+    const lineBottom = lineTop + count * laneGap - 30;
+    for (let row = 0; row * 20 < lineBottom - lineTop; row += 1) {
+      for (let column = 0; column < 2; column += 1) {
+        finishLine.fillStyle((row + column) % 2 ? PALETTE.ink : PALETTE.white, 1)
+          .fillRect(finishX + 40 + column * 20, lineTop + row * 20, 20, Math.min(20, lineBottom - lineTop - row * 20));
+      }
+    }
+    const hint = addText(this, CX, top + panelHeight - 60, "탭하면 건너뛰기", { size: TYPE.small, bold: false, color: PALETTE.inkSoft });
+
+    let finished = false;
+    const rolls: object[] = [];
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      rolls.forEach((roll) => this.tweens.killTweensOf(roll));
+      this.tweens.add({ targets: layer, alpha: 0, duration: 220, onComplete: () => layer.destroy(true) });
+      onDone();
+    };
+    scrim.on("pointerup", finish);
+
+    const eases = ["Cubic.easeIn", "Sine.easeInOut", "Quad.easeOut", "Expo.easeOut"];
+
+    for (let player = 0; player < count; player += 1) {
+      const y = lineTop + player * laneGap + 50;
+      const color = PLAYER_COLORS[player % PLAYER_COLORS.length];
+      const track = this.add.graphics();
+      track.fillStyle(PALETTE.sand, 1).fillRoundedRect(CX - 420, y - 52, 840, 104, 52);
+      track.fillStyle(color, 0.28).fillRoundedRect(CX - 420, y - 52, 840, 104, 52);
+      track.lineStyle(5, PALETTE.ink, 0.85).strokeRoundedRect(CX - 420, y - 52, 840, 104, 52);
+      layer.add(track);
+      const ring = this.add.image(startX, y, `marble-ring-${player % PLAYER_COLORS.length}`).setDisplaySize(96, 96);
+      const art = this.add.image(startX, y, marbleTextureKey(player, this.marbleAppearances[player], false)).setDisplaySize(76, 76);
+      layer.add([ring, art]);
+      const place = order.indexOf(player);
+      const roll = { x: startX };
+      rolls.push(roll);
+      this.tweens.add({
+        targets: roll,
+        x: finishX,
+        delay: 250,
+        duration: 1300 + place * 330,
+        ease: eases[(player + place) % eases.length],
+        onUpdate: () => {
+          ring.setX(roll.x);
+          art.setX(roll.x).setRotation((roll.x - startX) / 38);
+        },
+        onComplete: () => {
+          if (finished) return;
+          playSoundEffect("hole");
+          const badge = this.add.container(finishX + 120, y);
+          const disc = this.add.graphics();
+          disc.fillStyle(place === 0 ? PALETTE.sun : PALETTE.white, 1).fillCircle(0, 0, 40);
+          disc.lineStyle(5, PALETTE.ink, 0.92).strokeCircle(0, 0, 40);
+          badge.add([disc, addText(this, 0, -2, `${place + 1}`, { size: TYPE.title, display: true })]);
+          badge.setScale(0);
+          layer.add(badge);
+          this.tweens.add({ targets: badge, scale: 1, duration: 260, ease: "Back.easeOut" });
+          if (place === count - 1) {
+            hint.setText(`${this.playerName(order[0])}부터 시작!`).setColor(hex(PALETTE.ink)).setFontStyle("bold");
+            this.time.delayedCall(900, finish);
+          }
+        },
+      });
+    }
+    layer.add([finishLine, hint]);
   }
 
   private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
