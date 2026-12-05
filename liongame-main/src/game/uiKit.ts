@@ -1,5 +1,6 @@
 import { GameObjects, Geom, type Scene } from "phaser";
 import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
+import { blockGameInput } from "./domInput";
 import { DISPLAY_FONT_FAMILY, FONT_FAMILY, PALETTE, RADIUS, TONES, TYPE, hex, shiftColor, type Tone } from "./theme";
 
 export { PALETTE, TYPE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex } from "./theme";
@@ -590,6 +591,7 @@ export function attachViewportOverlay(scene: Scene, element: HTMLElement) {
     pointerEvents: "auto",
     margin: "0",
   });
+  blockGameInput(element);
   document.body.appendChild(element);
 
   const remove = () => {

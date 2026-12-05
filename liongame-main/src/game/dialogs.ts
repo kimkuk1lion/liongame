@@ -1,4 +1,5 @@
 import { playSoundEffect } from "./audio";
+import { blockGameInput } from "./domInput";
 
 /*
  * Game-styled popups that replace window.alert / confirm / prompt.
@@ -27,6 +28,7 @@ function showDialog<T>(title: string, message: string | undefined, build: (card:
     card.append(el("h2", undefined, title));
     if (message) card.append(el("p", "lg-dialog-message", message));
     overlay.append(card);
+    blockGameInput(overlay);
 
     let finished = false;
     const done = (value: T) => {
