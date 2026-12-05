@@ -214,16 +214,19 @@ export class PhaserBoardRenderer implements BoardRenderer {
       state.itemPickups.forEach((pickup) => {
         const detail = GAME_ITEM_DETAILS[pickup.type];
         const view = this.scene.add.container(pickup.x, pickup.y);
-        const glow = this.scene.add.circle(0, 0, 34 * S, detail.color, 0.28);
+        // White token with a dark rim: reads on green, blue and sand floors alike.
+        const glow = this.scene.add.circle(0, 0, 36 * S).setStrokeStyle(5 * S, PALETTE.white, 0.9);
         const base = this.scene.add.graphics();
-        base.fillStyle(shiftColor(detail.color, -0.3), 1).fillCircle(0, 4, 24 * S);
-        base.fillStyle(detail.color, 1).fillCircle(0, 0, 24 * S);
-        base.lineStyle(4, PALETTE.ink, 0.9).strokeCircle(0, 0, 24 * S);
-        drawIcon(base, ITEM_ICONS[pickup.type], 0, 0, 30 * S, PALETTE.white);
+        base.fillStyle(PALETTE.ink, 0.35).fillCircle(0, 5, 29 * S);
+        base.fillStyle(PALETTE.white, 1).fillCircle(0, 0, 29 * S);
+        base.lineStyle(5, PALETTE.ink, 1).strokeCircle(0, 0, 29 * S);
+        base.fillStyle(detail.color, 1).fillCircle(0, 0, 21 * S);
+        base.lineStyle(3, shiftColor(detail.color, -0.45), 1).strokeCircle(0, 0, 21 * S);
+        drawIcon(base, ITEM_ICONS[pickup.type], 0, 0, 28 * S, PALETTE.white);
         view.add([glow, base]);
         this.pickupLayer.add(view);
         this.pickupViews.set(pickup.id, view);
-        this.scene.tweens.add({ targets: glow, scale: 1.35, alpha: 0.05, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+        this.scene.tweens.add({ targets: glow, scale: 1.45, alpha: 0, duration: 1100, repeat: -1, ease: "Cubic.easeOut" });
         this.scene.tweens.add({ targets: base, y: -5, duration: 1100, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
       });
     }

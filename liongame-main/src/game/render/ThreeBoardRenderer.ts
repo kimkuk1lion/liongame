@@ -8,7 +8,7 @@ import type { MapObstacle } from "../maps";
 import { MAGNET_RADIUS } from "../Marble";
 import { marbleTextureKey } from "../marbleArtwork";
 import type { MarbleAppearance } from "../settings";
-import { FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex } from "../theme";
+import { FONT_FAMILY, PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex, shiftColor } from "../theme";
 import { drawIcon } from "../uiKit";
 import type { AimPreview, BoardRenderer } from "./BoardRenderer";
 import {
@@ -460,15 +460,17 @@ export class ThreeBoardRenderer implements BoardRenderer {
         const group = new THREE.Group();
         group.position.set(wx(pickup.x), 0, wz(pickup.y));
         const coin = new THREE.Group();
-        const side = this.track(new THREE.MeshStandardMaterial({ color: detail.color, roughness: 0.45 }));
-        const face = this.track(new THREE.MeshStandardMaterial({ map: this.iconTexture(pickup.type, detail.color), roughness: 0.45 }));
-        const body = new THREE.Mesh(this.track(new THREE.CylinderGeometry(24 * S, 24 * S, 9, 32)), [side, face, side]);
+        const side = this.track(new THREE.MeshStandardMaterial({ color: PALETTE.white, roughness: 0.45 }));
+        // Unlit face so the token stays bright whatever the light angle.
+        const face = this.track(new THREE.MeshBasicMaterial({ map: this.iconTexture(pickup.type, detail.color) }));
+        const body = new THREE.Mesh(this.track(new THREE.CylinderGeometry(29 * S, 29 * S, 10, 32)), [side, face, side]);
         body.castShadow = true;
         coin.add(body);
         coin.position.y = 18;
+        // Expanding white ring on the floor so the token is easy to spot.
         const glow = new THREE.Mesh(
-          this.track(new THREE.CircleGeometry(34 * S, 32)),
-          this.track(new THREE.MeshBasicMaterial({ color: detail.color, transparent: true, opacity: 0.3, depthWrite: false })),
+          this.track(new THREE.RingGeometry(31 * S, 36 * S, 40)),
+          this.track(new THREE.MeshBasicMaterial({ color: PALETTE.white, transparent: true, opacity: 0.9, depthWrite: false })),
         );
         glow.rotation.x = -Math.PI / 2;
         glow.position.y = 0.6;
@@ -489,9 +491,12 @@ export class ThreeBoardRenderer implements BoardRenderer {
     const key = `pickup-face-${type}`;
     if (!this.scene.textures.exists(key)) {
       const g = this.scene.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(fill, 1).fillCircle(64, 64, 64);
-      g.lineStyle(8, PALETTE.ink, 0.9).strokeCircle(64, 64, 60);
-      drawIcon(g, ITEM_ICONS[type], 64, 64, 80, PALETTE.white);
+      // White token, dark rim, item colour in the middle (same as the 2D view).
+      g.fillStyle(PALETTE.white, 1).fillCircle(64, 64, 64);
+      g.lineStyle(9, PALETTE.ink, 1).strokeCircle(64, 64, 59);
+      g.fillStyle(fill, 1).fillCircle(64, 64, 46);
+      g.lineStyle(5, shiftColor(fill, -0.45), 1).strokeCircle(64, 64, 46);
+      drawIcon(g, ITEM_ICONS[type], 64, 64, 62, PALETTE.white);
       g.generateTexture(key, 128, 128);
       g.destroy();
     }
@@ -667,9 +672,9 @@ export class ThreeBoardRenderer implements BoardRenderer {
       const { coin, glow, phase } = view.userData as { coin: THREE.Group; glow: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>; phase: number };
       coin.position.y = 18 + Math.sin(t * 2.8 + phase) * 5;
       coin.rotation.y = t * 1.2 + phase;
-      const g = (Math.sin(t * 3.5 + phase) + 1) / 2;
-      glow.scale.setScalar(1 + g * 0.35);
-      glow.material.opacity = 0.3 - g * 0.25;
+      const g = ((t + phase) % 1.1) / 1.1;
+      glow.scale.setScalar(1 + (1 - (1 - g) ** 3) * 0.45);
+      glow.material.opacity = 0.9 * (1 - g);
     });
     // Installed obstacles pop in.
     this.installedViews.forEach((view) => {
