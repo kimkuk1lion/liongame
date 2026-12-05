@@ -215,11 +215,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
         base.fillStyle(detail.color, 1).fillCircle(0, 0, 24 * S);
         base.lineStyle(4, PALETTE.ink, 0.9).strokeCircle(0, 0, 24 * S);
         drawIcon(base, ITEM_ICONS[pickup.type], 0, 0, 30 * S, PALETTE.white);
-        const label = this.scene.add.text(0, 40 * S, detail.name, {
-          fontFamily: FONT_FAMILY, fontSize: "24px", fontStyle: "bold", color: "#ffffff",
-          backgroundColor: "rgba(42,22,11,0.82)", padding: { left: 10, right: 10, top: 6, bottom: 6 },
-        }).setOrigin(0.5);
-        view.add([glow, base, label]);
+        view.add([glow, base]);
         this.pickupLayer.add(view);
         this.pickupViews.set(pickup.id, view);
         this.scene.tweens.add({ targets: glow, scale: 1.35, alpha: 0.05, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });

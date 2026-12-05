@@ -10,7 +10,7 @@ import type { PlayerProfile } from "../profile";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
 import { SCORE_RULES } from "../Marble";
-import { openGameGuide } from "../gameGuide";
+import { openGameGuide, openItemGuide } from "../gameGuide";
 import {
   addButton,
   addPanel,
@@ -275,15 +275,14 @@ export class Game extends Scene {
 
     /* --------------------------------------------------------- left rail */
     addText(this, RAIL_LEFT_X, 290, "아이템", { size: TYPE.label, stroke: PALETTE.cream, strokeWidth: 8 }).setDepth(20);
-    const itemRows = new Map<GameItemType, { panel: ClayPanel; icon: Phaser.GameObjects.Graphics; name: Phaser.GameObjects.Text; container: Phaser.GameObjects.Container }>();
+    const itemRows = new Map<GameItemType, { panel: ClayPanel; icon: Phaser.GameObjects.Graphics; container: Phaser.GameObjects.Container }>();
     (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type, index) => {
       const detail = GAME_ITEM_DETAILS[type];
       const y = 430 + index * 230;
       const container = this.add.container(RAIL_LEFT_X, y).setDepth(20);
       const panel = addPanel(this, 0, 0, 160, 160, { fill: detail.color, shade: shiftColor(detail.color, -0.35), radius: 40, depth: 10 });
       const icon = this.add.graphics();
-      const name = fitText(addText(this, 0, 104, detail.name, { size: 28, stroke: PALETTE.cream, strokeWidth: 7 }), 196);
-      container.add([panel, icon, name]);
+      container.add([panel, icon]);
       container.setSize(160, 170).setInteractive({ useHandCursor: type !== "stability-lens" });
       container.on("pointerup", () => {
         if (type === "stability-lens" || !canUseCurrentTurn() || uiBlocked()) return;
@@ -300,7 +299,7 @@ export class Game extends Scene {
         }
         refreshItemHud();
       });
-      itemRows.set(type, { panel, icon, name, container });
+      itemRows.set(type, { panel, icon, container });
     });
 
     /* -------------------------------------------------------- right rail */
@@ -311,13 +310,9 @@ export class Game extends Scene {
     addButton(this, RAIL_RIGHT_X, 500, 160, 160, "방법", () => { guideLayer = openGameGuide(this); }, {
       tone: "neutral", layout: "stack", icon: "book", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
     }).setDepth(20);
-    addPanel(this, RAIL_RIGHT_X, 760, 170, 230, { fill: PALETTE.paper, radius: 36 }).setDepth(20);
-    const infoMapLabel = addText(this, RAIL_RIGHT_X, 690, this.onlineRoom ? "온라인" : this.computerPlayerIds.length > 0 ? "컴퓨터 대전" : "함께 플레이", {
-      size: 24, bold: false, color: PALETTE.inkSoft,
-    }).setDepth(21);
-    fitText(infoMapLabel, 150);
-    const infoMapName = addText(this, RAIL_RIGHT_X, 746, "", { size: TYPE.title }).setDepth(21);
-    const infoObstacles = addText(this, RAIL_RIGHT_X, 806, "", { size: 26, bold: false, color: PALETTE.inkSoft }).setDepth(21);
+    addButton(this, RAIL_RIGHT_X, 700, 160, 160, "아이템", () => { guideLayer = openItemGuide(this); }, {
+      tone: "neutral", layout: "stack", icon: "magnet", iconSize: 60, size: 30, radius: 40, sound: () => playSoundEffect("ui"),
+    }).setDepth(20);
 
     /* -------------------------------------------------------- status bar */
     const statusY = 1748;
@@ -509,8 +504,6 @@ export class Game extends Scene {
           this.aiTurnScheduled = null;
         }
 
-        fitText(infoMapName.setText(args.map.name), 150);
-        fitText(infoObstacles.setText(args.obstaclesEnabled ? "방해물 ON" : "방해물 OFF"), 150);
 
         args.marbles.forEach((marble, i) => {
           const card = scorecards[i];
@@ -776,8 +769,6 @@ export class Game extends Scene {
         drawIcon(row.icon, ITEM_ICONS[type], 0, -6, 70, owned ? PALETTE.white : 0xb69c76);
         row.container.setAlpha(owned && (activeTurn || type === "stability-lens") ? 1 : owned ? 0.8 : 0.6);
         row.container.setScale(selected ? 1.08 : 1);
-        row.name.setText(type === "stability-lens" && owned ? "렌즈 적용 중" : detail.name);
-        fitText(row.name, 196);
       });
       updateStatus();
     };

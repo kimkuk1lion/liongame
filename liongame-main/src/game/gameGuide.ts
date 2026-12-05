@@ -2,6 +2,7 @@ import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
 import { playSoundEffect } from "./audio";
 import { addButton, addPanel, addScrim, addText, drawIcon, fitText, type IconKind } from "./uiKit";
 import { PALETTE, TYPE } from "./theme";
+import { GAME_ITEM_DETAILS, type GameItemType } from "./items";
 
 /** Opens the rules and controls overlay used from the lobby and match. */
 export function openGameGuide(scene: Phaser.Scene) {
@@ -36,6 +37,57 @@ export function openGameGuide(scene: Phaser.Scene) {
     }), 710, 230);
     layer.add(body);
     top += Math.max(150, 62 + body.displayHeight + 34);
+  });
+
+  const close = () => {
+    layer.destroy(true);
+    scene.input.keyboard?.off("keydown-ESC", close);
+  };
+  layer.add(addButton(scene, centerX, panelTop + panelHeight - 120, 560, 140, "알겠어요!", close, {
+    tone: "primary", size: TYPE.h2, sound: () => playSoundEffect("ui"),
+  }));
+  layer.once("destroy", () => scene.input.keyboard?.off("keydown-ESC", close));
+  scene.input.keyboard?.on("keydown-ESC", close);
+  return layer;
+}
+
+const ITEM_GUIDE: Array<{ type: GameItemType; icon: IconKind; how: string; body: string }> = [
+  { type: "stability-lens", icon: "gear", how: "먹으면 바로 적용", body: "이 판 내내 발사 방향 흔들림이 절반으로 줄어요." },
+  { type: "obstacle-kit", icon: "plus", how: "눌러서 설치", body: "보드를 눌러 원하는 곳에 벽을 하나 세워요. 상대 길을 막을 때 좋아요." },
+  { type: "phase-shot", icon: "play", how: "누르고 발사", body: "이번 샷은 장애물을 통과해요. 구슬과는 그대로 부딪혀요." },
+  { type: "magnet", icon: "magnet", how: "누르고 발사", body: "목표 홀 근처를 지나면 홀 쪽으로 끌려가요. 사자일 땐 가까운 구슬 쪽으로 끌려가요." },
+];
+
+/** Item list overlay: what each pickup looks like and what it does. */
+export function openItemGuide(scene: Phaser.Scene) {
+  const layer = scene.add.container(0, 0).setDepth(10_000);
+  const centerX = GAME_WINDOW_WIDTH / 2;
+  const panelWidth = 960;
+  const panelHeight = 1220;
+  const panelTop = GAME_WINDOW_HEIGHT / 2 - panelHeight / 2;
+  const left = centerX - panelWidth / 2 + 56;
+
+  layer.add(addScrim(scene, 0.62));
+  layer.add(addPanel(scene, centerX, GAME_WINDOW_HEIGHT / 2, panelWidth, panelHeight, { fill: PALETTE.paper, radius: 56 }));
+  layer.add(addText(scene, centerX, panelTop + 92, "아이템 설명", { size: TYPE.h1, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
+
+  let top = panelTop + 200;
+  ITEM_GUIDE.forEach((item) => {
+    const detail = GAME_ITEM_DETAILS[item.type];
+    const badge = scene.add.graphics();
+    badge.fillStyle(detail.color, 1).fillCircle(left + 54, top + 58, 54).lineStyle(5, PALETTE.ink, 0.92).strokeCircle(left + 54, top + 58, 54);
+    drawIcon(badge, item.icon, left + 54, top + 58, 58, PALETTE.white);
+    layer.add(badge);
+    const title = addText(scene, left + 140, top + 26, detail.name, { size: TYPE.title, originX: 0, originY: 0.5 });
+    layer.add(title);
+    layer.add(addText(scene, left + 140 + title.width + 20, top + 28, item.how, {
+      size: 26, bold: false, color: PALETTE.tealShade, originX: 0, originY: 0.5,
+    }));
+    const body = fitText(addText(scene, left + 140, top + 62, item.body, {
+      size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0, originY: 0, align: "left", wrap: 700,
+    }), 710, 200);
+    layer.add(body);
+    top += Math.max(150, 62 + body.displayHeight + 40);
   });
 
   const close = () => {
