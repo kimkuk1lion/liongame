@@ -1,5 +1,5 @@
 import type { Scene } from "phaser";
-import { loadBoardViewMode, type MarbleAppearance } from "../settings";
+import type { MarbleAppearance } from "../settings";
 import type { BoardRenderer } from "./BoardRenderer";
 import { PhaserBoardRenderer } from "./PhaserBoardRenderer";
 
@@ -19,18 +19,16 @@ export function preloadThreeBoard() {
   return loading;
 }
 
-/** The 3D board when chosen and available on this device, otherwise the 2D board. */
+/** The 3D board; the flat 2D board only as a fallback on devices that can't run 3D. */
 export function createBoardRenderer(scene: Scene, boardX: number, boardY: number, appearances: MarbleAppearance[]): BoardRenderer {
-  if (loadBoardViewMode() === "3d") {
-    if (threeModule?.canUseThreeBoard()) {
-      try {
-        return new threeModule.ThreeBoardRenderer(scene, boardX, boardY, appearances);
-      } catch (error) {
-        console.warn("3D board failed, using 2D", error);
-      }
-    } else {
-      void preloadThreeBoard();
+  if (threeModule?.canUseThreeBoard()) {
+    try {
+      return new threeModule.ThreeBoardRenderer(scene, boardX, boardY, appearances);
+    } catch (error) {
+      console.warn("3D board failed, using 2D", error);
     }
+  } else {
+    void preloadThreeBoard();
   }
   return new PhaserBoardRenderer(scene, boardX, boardY, appearances);
 }
