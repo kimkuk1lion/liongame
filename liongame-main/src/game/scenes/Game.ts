@@ -264,7 +264,8 @@ export class Game extends Scene {
 
     /* ------------------------------------------------------- timing meter */
     const meterHalf = 220;
-    const timingMeter = this.add.container(CX, boardY + 92).setDepth(40).setVisible(false);
+    // Sits at the bottom of the screen, under the board, while aiming.
+    const timingMeter = this.add.container(CX, 1745).setDepth(40).setVisible(false);
     const timingBack = addPanel(this, 0, 0, 580, 150, { fill: PALETTE.paper, radius: 40, depth: 8 });
     const timingTrack = this.add.graphics();
     timingTrack.fillStyle(PALETTE.red, 1).fillRoundedRect(-meterHalf, 14, meterHalf * 2, 30, 15);
@@ -280,7 +281,7 @@ export class Game extends Scene {
     const itemRows = new Map<GameItemType, { panel: ClayPanel; icon: Phaser.GameObjects.Graphics; container: Phaser.GameObjects.Container }>();
     (Object.keys(GAME_ITEM_DETAILS) as GameItemType[]).forEach((type, index) => {
       const detail = GAME_ITEM_DETAILS[type];
-      const y = 430 + index * 230;
+      const y = 400 + index * 168;
       const container = this.add.container(RAIL_LEFT_X, y).setDepth(20);
       const panel = addPanel(this, 0, 0, ITEM_SLOT, ITEM_SLOT, { fill: detail.color, shade: shiftColor(detail.color, -0.35), radius: 34, depth: 10 });
       const icon = this.add.graphics();
@@ -316,13 +317,6 @@ export class Game extends Scene {
       tone: "neutral", layout: "stack", icon: "magnet", iconSize: 48, size: 26, radius: 34, sound: () => playSoundEffect("ui"),
     }).setDepth(20);
 
-    /* -------------------------------------------------------- status bar */
-    const statusY = 1748;
-    addPanel(this, CX, statusY, 1010, 128, { fill: PALETTE.paper, radius: 56, depth: 9 }).setDepth(20);
-    const statusDot = this.add.circle(108, statusY - 5, 40, PLAYER_COLORS[0]).setStrokeStyle(5, PALETTE.ink, 0.92).setDepth(21);
-    const statusDotText = addText(this, 108, statusY - 5, "1", { size: TYPE.label, color: PALETTE.white }).setDepth(22);
-    const statusTitle = addText(this, 170, statusY - 26, "", { size: 44, originX: 0 }).setDepth(21);
-    const statusHint = addText(this, 170, statusY + 22, "", { size: 30, bold: false, color: PALETTE.inkSoft, originX: 0 }).setDepth(21);
 
     /* ---------------------------------------------------- game over modal */
     const gameOverOverlay = this.add.container(0, 0).setDepth(200).setVisible(false);
@@ -397,7 +391,6 @@ export class Game extends Scene {
     let armedItem: GameItemType | null = null;
     let placementMode = false;
     let refreshItemHud: () => void = () => {};
-    let lastState: RenderArgs | null = null;
 
     const buildGameOverRows = (args: RenderArgs) => {
       gameOverRows.removeAll(true);
@@ -432,41 +425,6 @@ export class Game extends Scene {
       });
     };
 
-    const updateStatus = () => {
-      if (!lastState) return;
-      const args = lastState;
-      const turn = args.turn;
-      const color = PLAYER_COLORS[turn % PLAYER_COLORS.length];
-      statusDot.setFillStyle(color);
-      statusDotText.setText(`${turn + 1}`);
-      const isComputerTurn = this.computerPlayerIds.includes(turn);
-      const isRemoteTurn = Boolean(this.onlineRoom && this.onlinePlayerIds[turn] !== this.onlineRoom.playerId);
-      let title = `${this.playerName(turn)} 차례`;
-      let hint = "구슬을 뒤로 당겼다 놓아 발사!";
-      if (args.state === "game_over") {
-        title = "경기 종료";
-        hint = "결과를 확인하세요";
-      } else if (args.state === "moving") {
-        hint = "구슬이 굴러가는 중…";
-      } else if (isComputerTurn) {
-        hint = "컴퓨터가 샷을 고르는 중…";
-      } else if (isRemoteTurn) {
-        hint = "상대가 쏘기를 기다리는 중…";
-      } else if (placementMode) {
-        title = "장애물 설치";
-        hint = "판 위 초록색 자리를 눌러 설치 (ESC 취소)";
-      } else if (armedItem === "phase-shot") {
-        title = "관통 샷 준비!";
-        hint = "이번 샷은 장애물을 통과해요";
-      } else if (armedItem === "magnet") {
-        title = "자석 샷 준비!";
-        hint = args.marbles[turn]?.lion ? "가까운 상대 쪽으로 살짝 끌려가요" : "홀 근처에서 구슬을 살짝 끌어당겨요";
-      } else if (args.marbles[turn]?.lion) {
-        hint = "사자 구슬! 상대를 맞히면 30점";
-      }
-      fitText(statusTitle.setText(title), 830);
-      fitText(statusHint.setText(hint), 830);
-    };
 
     const system = new System(
       this.initialPlayerCount,
@@ -475,7 +433,6 @@ export class Game extends Scene {
           renderer.setPhaseThrough(null);
           renderer.setMagnetTarget(null);
         }
-        lastState = args;
         renderer.render(args);
 
         if (this.onlineRoom && this.onlineLocalShotPending && previousState === "moving" && args.state !== "moving") {
@@ -536,7 +493,6 @@ export class Game extends Scene {
         gameOverOverlay.setVisible(args.state === "game_over");
         if (args.state === "game_over") menuLayer.setVisible(false);
         refreshItemHud();
-        updateStatus();
         resolvePlayerForfeit();
       },
       {
@@ -774,7 +730,6 @@ export class Game extends Scene {
         row.container.setAlpha(owned && (activeTurn || type === "stability-lens") ? 1 : owned ? 0.8 : 0.6);
         row.container.setScale(selected ? 1.08 : 1);
       });
-      updateStatus();
     };
 
     let dragOrigin: { x: number; y: number } | null = null;
