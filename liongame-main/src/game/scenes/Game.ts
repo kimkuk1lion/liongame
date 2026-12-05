@@ -469,9 +469,15 @@ export class Game extends Scene {
           const card = scorecards[i];
           if (!card) return;
           const active = i === args.turn && args.state !== "game_over";
-          card.container.setScale(active ? 1.06 : 1).setAlpha(marble.alive ? (active ? 1 : 0.88) : 0.45);
+          // Turn = the only fully opaque card; waiting players fade, knocked-out players fade further.
+          const alpha = !marble.alive ? 0.3 : active ? 1 : 0.55;
+          if (card.container.getData("alpha") !== alpha) {
+            card.container.setData("alpha", alpha);
+            this.tweens.killTweensOf(card.container);
+            this.tweens.add({ targets: card.container, alpha, scale: active ? 1.06 : 1, duration: 260, ease: "Sine.easeOut" });
+          }
           card.container.setDepth(active ? 22 : 20);
-          card.panel.setOutline(active ? PALETTE.sun : PALETTE.ink, active ? 9 : 5);
+          card.panel.setOutline(PALETTE.ink, 5);
           const scoreLabel = `${marble.score}점`;
           if (card.score.text !== scoreLabel) {
             const previous = Number.parseInt(card.score.text, 10) || 0;
