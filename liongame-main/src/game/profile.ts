@@ -1,5 +1,6 @@
 import { ANIMAL_MARBLE_OPTIONS, savePlayerBoxBackgroundImage, savePlayerBoxImage } from "./settings";
 import { supabase } from "./supabaseClient";
+import { isPresetBackground } from "./profileBackgrounds";
 
 export type PlayerProfile = {
   name: string;
@@ -65,5 +66,5 @@ export async function saveSignedInPlayerProfile(profile: PlayerProfile) {
 }
 
 function isPlayerBoxImage(value: string) {
-  return /^data:image\/(png|jpeg|webp);base64,/i.test(value) && value.length <= 150_000;
+  return isPresetBackground(value) || /^data:image\/(png|jpeg|webp);base64,/i.test(value) && value.length <= 150_000;
 }

@@ -1,8 +1,9 @@
-import { ANIMAL_MARBLE_OPTIONS, loadMarbleAppearance, saveMarbleAppearance, type MarbleAppearance } from "./settings";
+import { ANIMAL_MARBLE_OPTIONS, loadMarbleAppearance, loadUploadedImage, saveMarbleAppearance, saveUploadedImage, type MarbleAppearance, type UploadKind } from "./settings";
 import { supabase } from "./supabaseClient";
 
 const BUCKET = "marble-appearances";
 const OBJECT_NAME = "marble";
+const UPLOAD_OBJECTS: Record<UploadKind, string> = { marble: OBJECT_NAME, background: "box-background" };
 
 type SavedAppearance =
   | { kind: "animal"; animal: string }
@@ -60,9 +61,8 @@ export async function saveAccountMarbleAppearance(appearance: MarbleAppearance):
       const { error: updateError } = await supabase.auth.updateUser({
         data: { marble_appearance: { kind: "animal", animal: appearance.animal } },
       });
-      if (updateError) return false;
-      await supabase.storage.from(BUCKET).remove([objectPath]);
-      return true;
+      // The uploaded picture stays in the account so it can be picked again later.
+      return !updateError;
     }
 
     const response = await fetch(appearance.dataUrl);
@@ -77,11 +77,56 @@ export async function saveAccountMarbleAppearance(appearance: MarbleAppearance):
     const { error: updateError } = await supabase.auth.updateUser({
       data: { marble_appearance: { kind: "custom", objectPath } },
     });
-    if (updateError) {
-      await supabase.storage.from(BUCKET).remove([objectPath]);
-      return false;
-    }
+    if (updateError) return false;
+    saveUploadedImage("marble", appearance.dataUrl);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The pictures this account has uploaded (marble and profile box background).
+ * Falls back to the copy cached on this device when the account cannot be reached.
+ */
+export async function loadAccountUploads(): Promise<Record<UploadKind, string | null>> {
+  const result: Record<UploadKind, string | null> = {
+    marble: loadUploadedImage("marble"),
+    background: loadUploadedImage("background"),
+  };
+  if (!supabase) return result;
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) return result;
+    const userId = data.user.id;
+    await Promise.all((Object.keys(UPLOAD_OBJECTS) as UploadKind[]).map(async (kind) => {
+      const { data: image, error: downloadError } = await supabase!.storage.from(BUCKET).download(`${userId}/${UPLOAD_OBJECTS[kind]}`);
+      if (downloadError || !image) return;
+      const dataUrl = await blobToDataUrl(image);
+      saveUploadedImage(kind, dataUrl);
+      result[kind] = dataUrl;
+    }));
+  } catch {
+    // Keep the cached copies.
+  }
+  return result;
+}
+
+/** Keeps an uploaded profile box background in the account. Null when signed out. */
+export async function saveAccountBackgroundUpload(dataUrl: string): Promise<boolean | null> {
+  saveUploadedImage("background", dataUrl);
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) return null;
+    const image = await (await fetch(dataUrl)).blob();
+    if (image.size > 200 * 1024) return false;
+    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(`${data.user.id}/${UPLOAD_OBJECTS.background}`, image, {
+      contentType: image.type,
+      upsert: true,
+      cacheControl: "3600",
+    });
+    return !uploadError;
   } catch {
     return false;
   }

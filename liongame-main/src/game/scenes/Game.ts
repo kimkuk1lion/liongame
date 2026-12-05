@@ -5,6 +5,7 @@ import type { AiDifficulty } from "../ai";
 import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
 import { playSoundEffect, setMusicIntensity, startBackgroundMusic, updateBackgroundMusic } from "../audio";
 import { marblePreviewTexture } from "../brand";
+import { resolveBoxBackground } from "../profileBackgrounds";
 import { loadMarbleAppearance, loadObstaclesEnabled, loadPlayerBoxBackgroundImage, loadSoundSettings, saveSoundSettings, type MarbleAppearance } from "../settings";
 import { marbleAppearanceTextureId, marbleTextureKey } from "../marbleArtwork";
 import type { PlayerProfile } from "../profile";
@@ -174,7 +175,8 @@ export class Game extends Scene {
     this.playerBoxBackgroundImages.forEach((image, index) => {
       if (!image) return;
       const key = playerBoxBackgroundTextureKey(index, image);
-      if (image && !this.textures.exists(key)) this.load.image(key, image);
+      const source = resolveBoxBackground(image);
+      if (source && !this.textures.exists(key)) this.load.image(key, source);
     });
   }
 

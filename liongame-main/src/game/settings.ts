@@ -1,4 +1,5 @@
 import { isSignedIn } from "./supabaseClient";
+import { isPresetBackground } from "./profileBackgrounds";
 
 export type SoundSettings = {
   bgmEnabled: boolean;
@@ -30,6 +31,10 @@ const BOARD_VIEW_KEY = "liongame.board-view.v1";
 const MARBLE_APPEARANCE_KEY = "liongame.marble-appearance.v1";
 const PLAYER_BOX_IMAGE_KEY = "liongame.player-box-image.v1";
 const PLAYER_BOX_BACKGROUND_IMAGE_KEY = "liongame.player-box-background-image.v1";
+const UPLOAD_KEYS = {
+  marble: "liongame.upload.marble.v1",
+  background: "liongame.upload.box-background.v1",
+} as const;
 
 export function loadSoundSettings(): SoundSettings {
   const defaults: SoundSettings = {
@@ -207,7 +212,34 @@ export function savePlayerBoxImage(image: string | null) {
   }
 }
 
+export type UploadKind = keyof typeof UPLOAD_KEYS;
+
+/** The picture this account uploaded last, cached on this device so the picker opens instantly. */
+export function loadUploadedImage(kind: UploadKind) {
+  if (!isSignedIn()) return null;
+  try {
+    const image = window.localStorage.getItem(UPLOAD_KEYS[kind]);
+    return isUploadImage(image) ? image : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveUploadedImage(kind: UploadKind, image: string | null) {
+  try {
+    if (image && isUploadImage(image)) window.localStorage.setItem(UPLOAD_KEYS[kind], image);
+    else if (!image) window.localStorage.removeItem(UPLOAD_KEYS[kind]);
+  } catch {
+    // The upload still lives in the account.
+  }
+}
+
+function isUploadImage(value: unknown): value is string {
+  return typeof value === "string" && /^data:image\/(png|jpeg|webp);base64,/i.test(value) && value.length <= 300_000;
+}
+
 function isSavedImage(value: unknown): value is string {
+  if (isPresetBackground(value)) return true;
   return typeof value === "string" &&
     /^data:image\/(png|jpeg|webp);base64,/i.test(value) &&
     value.length <= 150_000;

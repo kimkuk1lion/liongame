@@ -1,5 +1,5 @@
 import { Scene } from "phaser";
-import { GAME_HEIGHT, GAME_WIDTH, GAME_WINDOW_WIDTH } from "../../constants";
+import { GAME_HEIGHT, GAME_WIDTH, GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
 import { clearSavedProgress, hasSavedProgress } from "../../system";
 import { GAME_MAPS } from "../maps";
 import type { AiDifficulty } from "../ai";
@@ -34,7 +34,8 @@ import { preloadThreeBoard } from "../render/boardViews";
 import { isGuestMode, isSignedIn, setGuestMode, setSignedIn, supabase } from "../supabaseClient";
 import { loadSignedInPlayerProfile, saveSignedInPlayerProfile, type PlayerProfile } from "../profile";
 import { loadPlayerRecords } from "../records";
-import { saveAccountMarbleAppearance } from "../appearanceSync";
+import { loadAccountUploads, saveAccountBackgroundUpload, saveAccountMarbleAppearance } from "../appearanceSync";
+import { PROFILE_BACKGROUNDS, presetBackgroundValue, resolveBoxBackground } from "../profileBackgrounds";
 import {
   getFriends,
   getIncomingFriendRequests,
@@ -46,6 +47,7 @@ import {
 import {
   addButton,
   addPanel,
+  addScrim,
   addSlider,
   addText,
   attachViewportOverlay,
@@ -679,7 +681,7 @@ export class Lobby extends Scene {
     this.keep(this.add.circle(avatarX, cardY - 5, 80, PALETTE.white).setStrokeStyle(6, PALETTE.ink, 0.92));
     const marble = this.keep(this.add.image(avatarX, cardY - 5, marblePreviewTexture(this, this.marbleAppearance))
       .setDisplaySize(150, 150).setInteractive({ useHandCursor: true }));
-    marble.on("pointerup", () => { playSoundEffect("ui"); if (unlocked) this.chooseMarbleImage(); else void this.askLoginForCustomization(); });
+    marble.on("pointerup", () => { playSoundEffect("ui"); if (unlocked) void this.showMarblePicker(); else void this.askLoginForCustomization(); });
     if (unlocked) {
       const badge = this.keep(this.add.graphics());
       badge.fillStyle(PALETTE.ink, 0.9).fillCircle(avatarX + 58, cardY + 52, 26);
@@ -749,10 +751,156 @@ export class Lobby extends Scene {
   private async chooseProfileChange() {
     const choice = await gameChoose("프로필 바꾸기", [
       { label: "이름 · 프로필 동물" },
-      { label: "박스 배경 사진" },
+      { label: "박스 배경" },
     ], { message: "무엇을 바꿀까요?", cancelLabel: "취소" });
     if (choice === 0) void this.editPlayerProfile();
-    else if (choice === 1) this.choosePlayerBoxBackgroundImage();
+    else if (choice === 1) void this.showBackgroundPicker();
+  }
+
+  /* ------------------------------------------------------------ pickers */
+
+  /** In-canvas window with a grid of choices. Picking a tile closes it. */
+  private openPicker(title: string, columns: number, tileWidth: number, tileHeight: number, tiles: Array<{
+    label: string;
+    selected: boolean;
+    draw: (x: number, y: number, add: <T extends Phaser.GameObjects.GameObject>(object: T) => T) => void;
+    pick: () => void;
+  }>) {
+    const objects: Phaser.GameObjects.GameObject[] = [];
+    const add = <T extends Phaser.GameObjects.GameObject>(object: T): T => {
+      objects.push(this.keep(object));
+      (object as unknown as { setDepth?: (depth: number) => void }).setDepth?.(60);
+      return object;
+    };
+    const close = () => objects.forEach((object) => object.destroy());
+    const gap = 24;
+    const rows = Math.ceil(tiles.length / columns);
+    const gridWidth = columns * tileWidth + (columns - 1) * gap;
+    const gridHeight = rows * tileHeight + (rows - 1) * gap;
+    const panelHeight = gridHeight + 330;
+    const panelY = GAME_WINDOW_HEIGHT / 2;
+    const top = panelY - panelHeight / 2;
+    add(addScrim(this, 0.6));
+    add(addPanel(this, CX, panelY, CONTENT_WIDTH, panelHeight, { fill: PALETTE.paper, radius: 56 }));
+    add(addText(this, CX, top + 80, title, { size: TYPE.h2, display: true }));
+    tiles.forEach((tile, index) => {
+      const x = CX - gridWidth / 2 + tileWidth / 2 + (index % columns) * (tileWidth + gap);
+      const y = top + 160 + tileHeight / 2 + Math.floor(index / columns) * (tileHeight + gap);
+      const panel = add(addPanel(this, x, y, tileWidth, tileHeight, {
+        fill: tile.selected ? PALETTE.sand : PALETTE.cream,
+        shade: tile.selected ? PALETTE.sunShade : PALETTE.creamShade,
+        outlineWidth: tile.selected ? 8 : 5,
+        radius: 32,
+      }));
+      tile.draw(x, y - 22, add);
+      fitText(add(addText(this, x, y + tileHeight / 2 - 34, tile.label, { size: TYPE.small })), tileWidth - 24);
+      if (tile.selected) {
+        const check = add(this.add.graphics());
+        check.fillStyle(PALETTE.ink, 0.9).fillCircle(x + tileWidth / 2 - 30, y - tileHeight / 2 + 30, 22);
+        drawIcon(check, "check", x + tileWidth / 2 - 30, y - tileHeight / 2 + 30, 26, PALETTE.white);
+      }
+      add(this.add.rectangle(x, y, tileWidth, tileHeight, 0xffffff, 0.001)
+        .setInteractive({ useHandCursor: true })
+        .on("pointerover", () => panel.setFill(tile.selected ? PALETTE.sand : PALETTE.paper))
+        .on("pointerout", () => panel.setFill(tile.selected ? PALETTE.sand : PALETTE.cream))
+        .on("pointerup", () => { playSoundEffect("ui"); close(); tile.pick(); }));
+    });
+    add(addButton(this, CX, top + panelHeight - 90, 560, 110, "닫기", close, {
+      tone: "neutral", size: TYPE.label, sound: () => playSoundEffect("ui"),
+    }));
+  }
+
+  private uploadTileArt(x: number, y: number, add: <T extends Phaser.GameObjects.GameObject>(object: T) => T) {
+    const art = add(this.add.graphics());
+    art.fillStyle(PALETTE.white, 1).fillCircle(x, y, 52);
+    art.lineStyle(5, PALETTE.ink, 0.5).strokeCircle(x, y, 52);
+    drawIcon(art, "plus", x, y, 56, PALETTE.ink);
+  }
+
+  private async showMarblePicker() {
+    const uploads = await loadAccountUploads();
+    const current = this.marbleAppearance;
+    const uploaded = uploads.marble ?? (current.kind === "custom" ? current.dataUrl : null);
+    const tiles: Parameters<Lobby["openPicker"]>[4] = ANIMAL_MARBLE_OPTIONS.map((animal) => ({
+      label: animal.name,
+      selected: current.kind === "animal" && current.animal === animal.id,
+      draw: (x, y, add) => { add(this.add.image(x, y, marblePreviewTexture(this, { kind: "animal", animal: animal.id })).setDisplaySize(118, 118)); },
+      pick: () => { void this.selectAnimalMarble(animal.id); },
+    }));
+    if (uploaded) {
+      tiles.push({
+        label: "내 사진",
+        selected: current.kind === "custom",
+        draw: (x, y, add) => { add(this.add.image(x, y, marblePreviewTexture(this, { kind: "custom", dataUrl: uploaded })).setDisplaySize(118, 118)); },
+        pick: () => { void this.selectUploadedMarble(uploaded); },
+      });
+    }
+    tiles.push({
+      label: uploaded ? "새 사진 올리기" : "사진 올리기",
+      selected: false,
+      draw: (x, y, add) => this.uploadTileArt(x, y, add),
+      pick: () => this.chooseMarbleImage(),
+    });
+    this.openPicker("구슬 고르기", 3, 272, 220, tiles);
+  }
+
+  private async showBackgroundPicker() {
+    const uploads = await loadAccountUploads();
+    const current = this.playerBoxBackgroundImage;
+    const uploaded = uploads.background ?? (current?.startsWith("data:image/") ? current : null);
+    const preview = (value: string) => (x: number, y: number, add: <T extends Phaser.GameObjects.GameObject>(object: T) => T) => {
+      add(this.add.image(x, y, this.getPlayerBoxBackgroundPreviewTexture(value)).setDisplaySize(372, 110));
+    };
+    const tiles: Parameters<Lobby["openPicker"]>[4] = [{
+      label: "기본 색",
+      selected: !current,
+      draw: (x, y, add) => {
+        const swatch = add(this.add.graphics());
+        swatch.fillStyle(PLAYER_COLORS[0], 1).fillRoundedRect(x - 186, y - 55, 372, 110, 28);
+      },
+      pick: () => { void this.applyBoxBackground(null); },
+    }];
+    PROFILE_BACKGROUNDS.forEach((background) => {
+      const value = presetBackgroundValue(background.id);
+      tiles.push({ label: background.name, selected: current === value, draw: preview(value), pick: () => { void this.applyBoxBackground(value); } });
+    });
+    if (uploaded) {
+      tiles.push({ label: "내 사진", selected: current === uploaded, draw: preview(uploaded), pick: () => { void this.applyBoxBackground(uploaded); } });
+    }
+    tiles.push({
+      label: uploaded ? "새 사진 올리기" : "사진 올리기",
+      selected: false,
+      draw: (x, y, add) => this.uploadTileArt(x, y, add),
+      pick: () => this.choosePlayerBoxBackgroundImage(),
+    });
+    this.openPicker("박스 배경 고르기", 2, 420, 186, tiles);
+  }
+
+  private async selectUploadedMarble(dataUrl: string) {
+    const appearance = { kind: "custom" as const, dataUrl };
+    if (!saveMarbleAppearance(appearance)) {
+      this.customizationMessage = "저장 공간이 부족해 사진을 적용하지 못했습니다.";
+      void this.showProfileCustomization();
+      return;
+    }
+    this.marbleAppearance = appearance;
+    const synced = await saveAccountMarbleAppearance(appearance);
+    this.customizationMessage = synced === false
+      ? "이 기기에는 적용했지만 계정 동기화에 실패했습니다."
+      : "내 사진 구슬로 바꿨어요.";
+    void this.showProfileCustomization();
+  }
+
+  private async applyBoxBackground(value: string | null) {
+    savePlayerBoxBackgroundImage(value);
+    this.playerBoxBackgroundImage = value;
+    this.playerProfile = { ...this.playerProfile, boxBackgroundImage: value ?? undefined };
+    const profile = await loadSignedInPlayerProfile();
+    const synced = profile ? await saveSignedInPlayerProfile({ ...profile, boxBackgroundImage: value ?? undefined }) : null;
+    this.customizationMessage = synced === false
+      ? "이 기기에는 적용했지만 계정 저장에 실패했습니다."
+      : "프로필 박스 배경을 바꿨어요.";
+    void this.showProfileCustomization();
   }
 
   private async askLoginForCustomization() {
@@ -762,17 +910,18 @@ export class Lobby extends Scene {
     if (goLogin) this.scene.start("Auth", { forceLogin: true });
   }
 
-  private getPlayerBoxBackgroundPreviewTexture(dataUrl: string) {
+  private getPlayerBoxBackgroundPreviewTexture(value: string) {
     let hash = 2166136261;
-    for (let index = 0; index < dataUrl.length; index += 1) {
-      hash = Math.imul(hash ^ dataUrl.charCodeAt(index), 16777619);
+    for (let index = 0; index < value.length; index += 1) {
+      hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
     }
+    const dataUrl = resolveBoxBackground(value);
     const key = `player-box-background-preview-${(hash >>> 0).toString(36)}`;
     if (this.textures.exists(key)) return key;
     const width = 510;
     const height = 150;
     const texture = this.textures.createCanvas(key, width, height);
-    if (!texture) return "map-bg-grass";
+    if (!texture || !dataUrl) return "map-bg-grass";
     const image = new Image();
     image.onload = () => {
       const context = texture.getContext();
@@ -927,6 +1076,7 @@ export class Lobby extends Scene {
           if (!savePlayerBoxBackgroundImage(dataUrl)) throw new Error("저장 공간이 부족합니다. 다른 이미지를 선택해 주세요.");
           this.playerBoxBackgroundImage = dataUrl;
           this.playerProfile = { ...this.playerProfile, boxBackgroundImage: dataUrl };
+          await saveAccountBackgroundUpload(dataUrl);
           const profile = await loadSignedInPlayerProfile();
           const synced = profile
             ? await saveSignedInPlayerProfile({ ...profile, boxBackgroundImage: dataUrl })
