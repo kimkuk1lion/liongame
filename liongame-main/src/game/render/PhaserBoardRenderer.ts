@@ -19,12 +19,16 @@ export const BACKGROUNDS: Record<ObstacleMaterial, string> = {
   sandstone: "game-background-sandstone",
 };
 
-/** Obstacle colours per map, chosen to contrast with that map's floor. */
+/**
+ * One light, dark-outlined block look on every map: it stands out on green, blue and sand floors alike.
+ * Rotating blocks share it and are told apart by the dark pivot bolt in their middle.
+ */
+const BLOCK = { fill: 0xf6ead2, light: 0xffffff, edge: 0x3d2314 };
 export const MATERIALS: Record<ObstacleMaterial | "rotating" | "installed", { fill: number; light: number; edge: number }> = {
-  moss: { fill: 0xc98b4f, light: 0xedc08a, edge: 0x4f2d12 },
-  stone: { fill: 0x8d7a6b, light: 0xc2ae9b, edge: 0x35281f },
-  sandstone: { fill: 0x3f8f8a, light: 0x8fd3c9, edge: 0x173f3c },
-  rotating: { fill: 0x4fb3f6, light: 0xbfe7ff, edge: 0x14466e },
+  moss: BLOCK,
+  stone: BLOCK,
+  sandstone: BLOCK,
+  rotating: BLOCK,
   installed: { fill: PALETTE.sun, light: 0xfff0b3, edge: PALETTE.ink },
 };
 
@@ -279,13 +283,10 @@ export class PhaserBoardRenderer implements BoardRenderer {
       else body.fillRoundedRect(-w / 2 + 4, -h / 2 + 6, Math.max(3, w * 0.24), h - 12, 2);
       body.lineStyle(4, material.edge, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
       if (obstacle.kind === "rotating") {
-        body.fillStyle(PALETTE.white, 1).fillCircle(0, 0, Math.min(w, h) * 0.32);
-        body.lineStyle(3, material.edge, 1).strokeCircle(0, 0, Math.min(w, h) * 0.32);
-      } else if (Math.max(w, h) > 40) {
-        const offset = (Math.max(w, h) / 2) - 10;
-        body.fillStyle(material.edge, 0.55);
-        if (long) { body.fillCircle(-offset, 0, 3); body.fillCircle(offset, 0, 3); }
-        else { body.fillCircle(0, -offset, 3); body.fillCircle(0, offset, 3); }
+        // Pivot bolt: dark disc with a light centre, so it reads as "spins around here".
+        const r = Math.max(9, Math.min(w, h) * 0.6);
+        body.fillStyle(material.edge, 1).fillCircle(0, 0, r);
+        body.fillStyle(material.light, 1).fillCircle(0, 0, r * 0.4);
       }
     }
     shadow.setRotation(obstacle.rotation ?? 0);

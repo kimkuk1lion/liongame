@@ -511,19 +511,31 @@ export class ThreeBoardRenderer implements BoardRenderer {
     geometry.rotateX(Math.PI / 2);
     geometry.translate(0, OBSTACLE_HEIGHT - bevel, 0);
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-      color: material.fill, emissive: material.light, emissiveIntensity: 0.12, roughness: 0.55,
+      color: material.fill, roughness: 0.6,
     }));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    // Dark outline along the block's edges, like the 2D view.
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geometry, 35),
+      new THREE.LineBasicMaterial({ color: material.edge }),
+    );
     const group = new THREE.Group();
-    group.add(mesh);
+    group.add(mesh, outline);
     if (obstacle.kind === "rotating") {
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(Math.min(obstacle.width, obstacle.height) * 0.32, Math.min(obstacle.width, obstacle.height) * 0.32, 4, 24),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }),
+      // Pivot bolt on top: dark disc with a light centre.
+      const r = Math.max(8, Math.min(obstacle.width, obstacle.height) * 0.55);
+      const bolt = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, 3, 24),
+        new THREE.MeshStandardMaterial({ color: material.edge, roughness: 0.5 }),
       );
-      cap.position.y = OBSTACLE_HEIGHT + 2;
-      group.add(cap);
+      bolt.position.y = OBSTACLE_HEIGHT + 1.5;
+      const dot = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.4, r * 0.4, 1.5, 16),
+        new THREE.MeshStandardMaterial({ color: material.light, roughness: 0.4 }),
+      );
+      dot.position.y = OBSTACLE_HEIGHT + 3.5;
+      group.add(bolt, dot);
     }
     group.position.set(wx(obstacle.x), 0, wz(obstacle.y));
     group.rotation.y = -(obstacle.rotation ?? 0);
@@ -533,7 +545,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
 
   private disposeObject(object: THREE.Object3D) {
     object.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
+      if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
         child.geometry.dispose();
         (Array.isArray(child.material) ? child.material : [child.material]).forEach((m: THREE.Material) => m.dispose());
       }
