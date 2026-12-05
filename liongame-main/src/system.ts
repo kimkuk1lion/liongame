@@ -469,7 +469,12 @@ export class System {
         this.onImpact?.({
           kind: "marbleHit", x: (marble.x + otherMarble.x) / 2, y: (marble.y + otherMarble.y) / 2, marbleId: marble.id,
         });
-        this.nextHole(marble);
+        // Bumping another marble also counts as reaching the target hole, points included.
+        const reachedHole = this.currentMap.holes[marble.hole];
+        if (reachedHole) {
+          this.onImpact?.({ kind: "hole", x: reachedHole.x, y: reachedHole.y, marbleId: marble.id, points: SCORE_RULES.holeEntry });
+        }
+        this.nextHole(marble, true);
 
         return true;
       }

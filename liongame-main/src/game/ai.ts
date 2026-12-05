@@ -179,6 +179,8 @@ function simulateShotValue(
         moving.alive = false;
         other.score += SCORE_RULES.lionCapture;
       } else {
+        // Matches System: a bump moves the marble on to its target hole and scores it.
+        if (map.holes[moving.hole]) moving.score += SCORE_RULES.holeEntry;
         moveToNextHole(moving, map);
       }
       collided = true;
