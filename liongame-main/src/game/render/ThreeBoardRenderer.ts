@@ -164,6 +164,14 @@ export class ThreeBoardRenderer implements BoardRenderer {
   private readonly obstacleGroup = new THREE.Group();
   private readonly pickupGroup = new THREE.Group();
   private readonly turnRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  /** Big "your marble" cue (glow on the floor and a bouncing arrow), shown until the drag starts. */
+  private readonly ready = new THREE.Group();
+  private readonly readyFill: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+  private readonly readyWave: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private readonly readyArrow: THREE.Sprite;
+  private readonly arrowTextures = new Map<number, THREE.Texture>();
+  private readyWanted = false;
+  private aiming = false;
   private readonly targetRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly magnet: THREE.Group;
   private readonly magnetWave: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -239,6 +247,21 @@ export class ThreeBoardRenderer implements BoardRenderer {
     this.turnRing = ring(24 * S, 29 * S, PALETTE.sun);
     this.turnRing.position.y = 1;
 
+    this.readyFill = new THREE.Mesh(
+      this.track(new THREE.CircleGeometry(50 * S, 40)),
+      this.track(new THREE.MeshBasicMaterial({ color: PALETTE.white, transparent: true, opacity: 0.45, depthWrite: false })),
+    );
+    this.readyFill.rotation.x = -Math.PI / 2;
+    this.readyFill.position.y = 0.7;
+    this.readyWave = ring(38 * S, 47 * S, PALETTE.white);
+    this.readyWave.visible = true;
+    this.readyWave.position.y = 0.9;
+    this.readyArrow = new THREE.Sprite(this.track(new THREE.SpriteMaterial({ depthTest: false, transparent: true })));
+    this.readyArrow.scale.set(62 * S, 62 * S, 1);
+    this.readyArrow.renderOrder = 11;
+    this.ready.add(this.readyFill, this.readyWave, this.readyArrow);
+    this.ready.visible = false;
+
     // Magnet pull area with an inward wave.
     this.magnet = new THREE.Group();
     const area = new THREE.Mesh(
@@ -255,8 +278,35 @@ export class ThreeBoardRenderer implements BoardRenderer {
     this.magnet.position.y = 1.4;
     this.magnet.visible = false;
 
-    this.scene3d.add(this.overlay, this.targetRing, this.turnRing, this.magnet, this.obstacleGroup, this.pickupGroup);
+    this.scene3d.add(this.overlay, this.targetRing, this.turnRing, this.ready, this.magnet, this.obstacleGroup, this.pickupGroup);
     scene.game.events.on("prerender", this.onPrerender);
+  }
+
+  /** Down arrow in the player's colour with white and dark outlines, like the 2D one. */
+  private arrowTexture(tone: number) {
+    let texture = this.arrowTextures.get(tone);
+    if (texture) return texture;
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(20, 30);
+    ctx.lineTo(108, 30);
+    ctx.lineTo(64, 104);
+    ctx.closePath();
+    ctx.lineWidth = 22;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.fillStyle = hex(tone);
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = hex(PALETTE.ink);
+    ctx.stroke();
+    texture = this.track(canvasTexture(canvas));
+    this.arrowTextures.set(tone, texture);
+    return texture;
   }
 
   private track<T extends { dispose(): void }>(item: T) {
@@ -593,6 +643,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
   private syncMarbles(state: RenderArgs) {
     this.turnRing.visible = false;
     this.targetRing.visible = false;
+    this.readyWanted = false;
     state.marbles.forEach((marble, index) => {
       const view = this.marbles[index];
       if (!view) return;
@@ -603,6 +654,16 @@ export class ThreeBoardRenderer implements BoardRenderer {
         this.turnRing.position.x = wx(marble.x);
         this.turnRing.position.z = wz(marble.y);
         this.turnRing.material.color.set(marble.lion ? PALETTE.sun : playerColor);
+        if (state.state === "wait_move") {
+          const tone = marble.lion ? PALETTE.sun : playerColor;
+          this.readyWanted = true;
+          this.ready.position.set(wx(marble.x), 0, wz(marble.y));
+          const map = this.arrowTexture(tone);
+          if (this.readyArrow.material.map !== map) {
+            this.readyArrow.material.map = map;
+            this.readyArrow.material.needsUpdate = true;
+          }
+        }
         const target = !marble.lion ? this.holes[marble.hole] : undefined;
         if (target) {
           this.targetRing.visible = true;
@@ -661,6 +722,16 @@ export class ThreeBoardRenderer implements BoardRenderer {
     const turn = (Math.sin(t * Math.PI * 2 / 1.04) + 1) / 2;
     this.turnRing.scale.setScalar(1 + turn * 0.25);
     this.turnRing.material.opacity = 1 - turn * 0.55;
+    // "Your marble" cue: breathing glow, outward wave, bouncing arrow.
+    this.ready.visible = this.readyWanted && !this.aiming;
+    if (this.ready.visible) {
+      const wave = (t % 0.9) / 0.9;
+      this.readyWave.scale.setScalar(1 + (1 - (1 - wave) ** 3) * 0.7);
+      this.readyWave.material.opacity = 1 - wave;
+      this.readyFill.material.opacity = 0.35 + 0.12 * Math.sin(t * Math.PI * 2 / 1.2);
+      // Floats above the marble on screen (towards the top of the board), bouncing.
+      this.readyArrow.position.set(0, MARBLE_R * 2 + 10, -(52 * S + Math.abs(Math.sin(t * Math.PI / 0.84)) * 18 * S));
+    }
     // Magnet wave pulls inward.
     if (this.magnet.visible) {
       const phase = (t % 0.7) / 0.7;
@@ -693,6 +764,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
   /* ---------------------------------------------------------------- aim */
 
   showAim({ origin, pointer, spread, quality }: AimPreview) {
+    this.aiming = true;
     const ctx = this.overlayCanvas.getContext("2d")!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
@@ -762,6 +834,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
 
   hideAim() {
     this.overlay.visible = false;
+    this.aiming = false;
   }
 
   showPlacement(point: { x: number; y: number } | null, valid: boolean) {

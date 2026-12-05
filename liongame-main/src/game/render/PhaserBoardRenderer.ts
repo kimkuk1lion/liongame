@@ -90,6 +90,12 @@ export class PhaserBoardRenderer implements BoardRenderer {
   private readonly aimGraphics: Phaser.GameObjects.Graphics;
   private readonly placementGraphics: Phaser.GameObjects.Graphics;
   private readonly turnRing: Phaser.GameObjects.Arc;
+  /** Big "your marble" cue under and above the marble to shoot, shown until the drag starts. */
+  private readonly readyGlow: Phaser.GameObjects.Container;
+  private readonly readyArrow: Phaser.GameObjects.Container;
+  private readonly readyArrowShape: Phaser.GameObjects.Graphics;
+  private readyWanted = false;
+  private aiming = false;
   private readonly targetRing: Phaser.GameObjects.Arc;
 
   private holeImages: Phaser.GameObjects.Image[] = [];
@@ -128,10 +134,18 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.targetRing = scene.add.circle(0, 0, 44 * S).setStrokeStyle(6 * S, PALETTE.sun, 1).setVisible(false);
     this.turnRing = scene.add.circle(0, 0, 26 * S).setStrokeStyle(5 * S, PALETTE.sun, 1).setVisible(false);
     this.marbleLayer = scene.add.container(0, 0);
+    const glowFill = scene.add.circle(0, 0, 50 * S, 0xffffff, 0.45);
+    const glowRing = scene.add.circle(0, 0, 44 * S).setStrokeStyle(9 * S, 0xffffff, 1);
+    this.readyGlow = scene.add.container(0, 0, [glowFill, glowRing]).setVisible(false);
+    this.readyArrowShape = scene.add.graphics();
+    this.readyArrow = scene.add.container(0, 0, [this.readyArrowShape]).setVisible(false);
     this.board.add([
       this.background, this.vignette, this.holeLayer, this.targetRing, this.pickupLayer, this.obstacleLayer,
-      this.aimGraphics, this.placementGraphics, this.turnRing, this.marbleLayer,
+      this.aimGraphics, this.placementGraphics, this.readyGlow, this.turnRing, this.marbleLayer, this.readyArrow,
     ]);
+    scene.tweens.add({ targets: glowRing, scale: 1.7, alpha: 0, duration: 950, repeat: -1, ease: "Cubic.easeOut" });
+    scene.tweens.add({ targets: glowFill, scale: 1.15, alpha: 0.25, duration: 600, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    scene.tweens.add({ targets: this.readyArrowShape, y: -18 * S, duration: 420, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     const maskShape = scene.make.graphics({ x: boardX, y: boardY }, false);
     maskShape.fillStyle(0xffffff).fillRoundedRect(0, 0, GAME_WIDTH, GAME_HEIGHT, 22);
     this.board.setMask(maskShape.createGeometryMask());
@@ -312,6 +326,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.holeLabels.forEach((label) => label.setAlpha(0.55));
     this.turnRing.setVisible(false);
     this.targetRing.setVisible(false);
+    this.readyWanted = false;
     state.marbles.forEach((marble, index) => {
       const view = this.marbles[index];
       if (!view) return;
@@ -319,6 +334,19 @@ export class PhaserBoardRenderer implements BoardRenderer {
       if (myTurn && marble.alive) {
         const color = PLAYER_COLORS[index % PLAYER_COLORS.length];
         this.turnRing.setVisible(true).setPosition(marble.x, marble.y).setStrokeStyle(6 * S, marble.lion ? PALETTE.sun : color, 1);
+        if (state.state === "wait_move") {
+          this.readyWanted = true;
+          const tone = marble.lion ? PALETTE.sun : color;
+          this.readyGlow.setPosition(marble.x, marble.y);
+          // White glow reads on every floor colour; the arrow carries the player's colour.
+          this.readyArrow.setPosition(marble.x, marble.y - 34 * S);
+          const a = this.readyArrowShape.clear();
+          const w = 27 * S;
+          const h = 30 * S;
+          a.lineStyle(14, PALETTE.white, 1).strokeTriangle(-w, -h, w, -h, 0, 0);
+          a.fillStyle(tone, 1).fillTriangle(-w, -h, w, -h, 0, 0);
+          a.lineStyle(5, PALETTE.ink, 1).strokeTriangle(-w, -h, w, -h, 0, 0);
+        }
         const target = !marble.lion ? this.holeImages[marble.hole] : undefined;
         if (target) {
           target.setAlpha(1);
@@ -335,6 +363,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
       view.ring.setAlpha(marble.alive ? (this.phaseThroughIndex === index ? 0.55 : 1) : 0);
       view.label.setPosition(marble.x + 17 * S, marble.y + 17 * S).setAlpha(marble.alive ? (myTurn ? 1 : 0.75) : 0);
     });
+    this.updateReady();
   }
 
   private magnetField?: Phaser.GameObjects.Container;
@@ -361,6 +390,8 @@ export class PhaserBoardRenderer implements BoardRenderer {
   /* ---------------------------------------------------------------- aim */
 
   showAim({ origin, pointer, spread, quality }: AimPreview) {
+    this.aiming = true;
+    this.updateReady();
     const g = this.aimGraphics.clear().setVisible(true);
     const pullX = pointer.x - origin.x;
     const pullY = pointer.y - origin.y;
@@ -403,6 +434,14 @@ export class PhaserBoardRenderer implements BoardRenderer {
 
   hideAim() {
     this.aimGraphics.clear().setVisible(false);
+    this.aiming = false;
+    this.updateReady();
+  }
+
+  private updateReady() {
+    const show = this.readyWanted && !this.aiming;
+    this.readyGlow.setVisible(show);
+    this.readyArrow.setVisible(show);
   }
 
   playImpact(impact: GameImpact) {
