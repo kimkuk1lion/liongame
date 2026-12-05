@@ -176,3 +176,8 @@ function circlePolygonOverlap(x: number, y: number, radius: number, vertices: Ar
   }
   return { x: minAxis.x, y: minAxis.y, depth: minDepth };
 }
+
+/** Whether a lion can catch this marble: anywhere on the board, or in any hole except the last one. */
+export function lionCanReach(marble: { inHole: boolean; hole: number }, holeCount: number) {
+  return !marble.inHole || marble.hole < holeCount;
+}

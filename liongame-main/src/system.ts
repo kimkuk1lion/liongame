@@ -1,4 +1,4 @@
-import { Marble, SCORE_RULES } from "./game/Marble";
+import { Marble, SCORE_RULES, lionCanReach } from "./game/Marble";
 import { chooseAiShot, type AiDifficulty, type AiShot } from "./game/ai";
 import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "./constants";
 import type { SoundEffect } from "./game/audio";
@@ -183,7 +183,7 @@ export class System {
   magnetTargetFor(marble: Marble): { x: number; y: number } | undefined {
     if (!marble.lion) return this.currentMap.holes[marble.hole];
     return this.marbles
-      .filter((candidate) => candidate.alive && !candidate.lion && !candidate.inHole && candidate.id !== marble.id)
+      .filter((candidate) => candidate.alive && !candidate.lion && lionCanReach(candidate, this.currentMap.holes.length) && candidate.id !== marble.id)
       .sort((a, b) => Math.hypot(a.x - marble.x, a.y - marble.y) - Math.hypot(b.x - marble.x, b.y - marble.y))[0];
   }
 
@@ -204,7 +204,7 @@ export class System {
     if (!marble) return false;
     const target = marble.lion
       ? this.marbles
-        .filter((candidate) => candidate.alive && !candidate.lion && !candidate.inHole && candidate.id !== marble.id)
+        .filter((candidate) => candidate.alive && !candidate.lion && lionCanReach(candidate, this.currentMap.holes.length) && candidate.id !== marble.id)
         .sort((a, b) => Math.hypot(a.x - marble.x, a.y - marble.y) - Math.hypot(b.x - marble.x, b.y - marble.y))[0]
       : this.currentMap.holes[marble.hole];
     if (!target) return false;
@@ -443,7 +443,11 @@ export class System {
     }
 
     for (const otherMarble of this.marbles) {
-      if (otherMarble.id === marble.id || otherMarble.inHole || !otherMarble.alive) {
+      if (otherMarble.id === marble.id || !otherMarble.alive) {
+        continue;
+      }
+      // Marbles resting in a hole are safe from everyone but the lion, and from it too in the last hole.
+      if (otherMarble.inHole && (!marble.lion || !lionCanReach(otherMarble, this.currentMap.holes.length))) {
         continue;
       }
       if (

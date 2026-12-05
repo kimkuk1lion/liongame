@@ -1,5 +1,5 @@
 import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../constants";
-import { Marble, SCORE_RULES } from "./Marble";
+import { Marble, SCORE_RULES, lionCanReach } from "./Marble";
 import { type GameMap, type MapObstacle } from "./maps";
 
 export type AiDifficulty = "easy" | "normal" | "hard";
@@ -41,7 +41,7 @@ export function chooseAiShot(
   const target = marble && !marble.lion ? map.holes[marble.hole] : undefined;
   const pursuitTarget = marble?.lion
     ? marbles
-      .filter((candidate) => candidate.alive && !candidate.inHole && !candidate.lion && candidate.id !== marble.id)
+      .filter((candidate) => candidate.alive && lionCanReach(candidate, map.holes.length) && !candidate.lion && candidate.id !== marble.id)
       .sort((a, b) => Math.hypot(a.x - marble.x, a.y - marble.y) - Math.hypot(b.x - marble.x, b.y - marble.y))[0]
     : undefined;
   const directPathClear = Boolean(target && !obstacles.some((obstacle) =>
@@ -167,7 +167,8 @@ function simulateShotValue(
 
     let collided = false;
     for (const other of marbles) {
-      if (other.id === moving.id || other.inHole || !other.alive) continue;
+      if (other.id === moving.id || !other.alive) continue;
+      if (other.inHole && (!moving.lion || !lionCanReach(other, map.holes.length))) continue;
       if (!overlaps(other.x, other.y, moving.x, moving.y, MARBLE_RADIUS, MARBLE_RADIUS)) continue;
       if (moving.lion) {
         // Matches System: the lion keeps rolling after a capture.
