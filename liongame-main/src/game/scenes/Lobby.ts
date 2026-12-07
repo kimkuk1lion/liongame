@@ -1,6 +1,5 @@
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH, GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
-import { centerStage } from "../stage";
 import { clearSavedProgress, hasSavedProgress } from "../../system";
 import { GAME_MAPS } from "../maps";
 import type { AiDifficulty } from "../ai";
@@ -120,7 +119,6 @@ export class Lobby extends Scene {
     this.playerBoxImage = loadPlayerBoxImage();
     this.playerBoxBackgroundImage = loadPlayerBoxBackgroundImage();
     startBackgroundMusic("lobby");
-    centerStage(this);
     drawSavannaBackdrop(this, { sunY: 330 });
     this.showMenu();
     void this.linkAccount();
@@ -232,7 +230,7 @@ export class Lobby extends Scene {
     this.button(CX + 218, 1316, 424, 152, "튜토리얼 다시 보기", () => {
       resetTutorial();
       this.startTutorial();
-    }, { tone: "gold", size: TYPE.label, icon: "play", iconSize: 44 });
+    }, { tone: "gold", size: TYPE.small });
 
     this.panel(CX, 1600, CONTENT_WIDTH, 230, { fill: PALETTE.cream, radius: 56 });
     const dock: Array<{ label: string; icon: "trophy" | "friends" | "profile" | "sound"; action: () => void }> = [
@@ -366,12 +364,15 @@ export class Lobby extends Scene {
         outlineWidth: selected ? 8 : 5,
       });
       const left = CX - CONTENT_WIDTH / 2 + 60;
-      this.text(left, selected ? y - 40 : y - 6, map.name, { size: TYPE.h1, display: true, originX: 0 });
+      this.text(left, y - 60, map.name, { size: TYPE.h1, originX: 0 });
+      this.text(left, y + 20, this.obstaclesEnabled ? `기본 방해물 ${map.obstacles.length}개 + 랜덤 배치` : "방해물 없이 플레이", {
+        size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0,
+      });
       if (selected) {
         const badge = this.keep(this.add.graphics());
-        badge.fillStyle(PALETTE.grass, 1).fillRoundedRect(left, y + 30, 200, 68, 34).lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(left, y + 30, 200, 68, 34);
-        drawIcon(badge, "check", left + 42, y + 62, 36, PALETTE.white);
-        this.text(left + 124, y + 62, "선택됨", { size: TYPE.label, display: true, color: PALETTE.white });
+        badge.fillStyle(PALETTE.grass, 1).fillRoundedRect(left, y + 62, 190, 64, 32).lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(left, y + 62, 190, 64, 32);
+        drawIcon(badge, "check", left + 40, y + 92, 34, PALETTE.white);
+        this.text(left + 118, y + 92, "선택됨", { size: TYPE.small, color: PALETTE.white });
       }
       this.drawMapPreview(map, CX + 300, y - 5, 300, 236);
       const hit = this.keep(this.add.rectangle(CX, y, CONTENT_WIDTH, 300, 0xffffff, 0.001).setInteractive({ useHandCursor: true }));
@@ -387,7 +388,8 @@ export class Lobby extends Scene {
 
     const toggleY = 1420;
     this.panel(CX, toggleY, CONTENT_WIDTH, 190, { fill: PALETTE.paper });
-    this.text(CX - CONTENT_WIDTH / 2 + 60, toggleY - 6, "방해물 놓기", { size: TYPE.h2, display: true, originX: 0 });
+    this.text(CX - CONTENT_WIDTH / 2 + 60, toggleY - 34, "방해물", { size: TYPE.title, originX: 0 });
+    this.text(CX - CONTENT_WIDTH / 2 + 60, toggleY + 24, "고정·모서리·회전 블록을 판 위에 놓아요", { size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0 });
     this.keep(new ClayToggle(this, CX + CONTENT_WIDTH / 2 - 130, toggleY - 6, this.obstaclesEnabled, (value) => {
       playSoundEffect("ui");
       this.obstaclesEnabled = value;
@@ -441,20 +443,22 @@ export class Lobby extends Scene {
     this.clearView();
     this.soundSettings = loadSoundSettings();
     this.addHeader("설정");
-    this.addSoundControl(470, "배경음악", "bgmEnabled", "bgmVolume");
-    this.addSoundControl(860, "효과음", "sfxEnabled", "sfxVolume");
+    this.addSoundControl(470, "배경음악", "잔잔한 사바나 BGM", "bgmEnabled", "bgmVolume");
+    this.addSoundControl(860, "효과음", "충돌·홀인·버튼 소리", "sfxEnabled", "sfxVolume");
     this.button(CX, 1600, 860, 140, "확인", () => this.showMenu(), { tone: "primary", size: TYPE.title, icon: "check", iconSize: 48 });
   }
 
   private addSoundControl(
     y: number,
     label: string,
+    description: string,
     enabledSetting: "bgmEnabled" | "sfxEnabled",
     volumeSetting: "bgmVolume" | "sfxVolume",
   ) {
     const left = CX - CONTENT_WIDTH / 2 + 60;
     this.panel(CX, y, CONTENT_WIDTH, 330, { fill: PALETTE.paper });
-    this.text(left, y - 70, label, { size: TYPE.h2, display: true, originX: 0 });
+    this.text(left, y - 96, label, { size: TYPE.h2, originX: 0 });
+    this.text(left, y - 36, description, { size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0 });
     const percent = this.text(CX + CONTENT_WIDTH / 2 - 60, y + 74, `${this.soundSettings[volumeSetting]}%`, { size: TYPE.title, originX: 1 });
     const slider = addSlider(this, CX - 70, y + 74, 620, this.soundSettings[volumeSetting], (value) => {
       this.soundSettings[volumeSetting] = value;
@@ -817,7 +821,12 @@ export class Lobby extends Scene {
       fitText(this.text(CX, 1110, this.customizationMessage, { size: TYPE.small, color: PALETTE.redShade, wrap: 900 }), 940, 110);
     }
     if (!unlocked) {
-      this.button(CX, 1180, 860, 130, "로그인하고 꾸미기", () => { this.scene.start("Auth", { forceLogin: true }); }, {
+      if (!this.customizationMessage) {
+        fitText(this.text(CX, 1110, ["게스트는 기본 사자 구슬과 기본 배경만 쓸 수 있어요.", "로그인하면 모든 구슬과 사진 꾸미기가 열려요."], {
+          size: TYPE.small, bold: false, color: PALETTE.inkSoft, wrap: 900, align: "center",
+        }), 940, 110);
+      }
+      this.button(CX, 1260, 860, 130, "로그인하고 꾸미기", () => { this.scene.start("Auth", { forceLogin: true }); }, {
         tone: "primary", icon: "lock", iconSize: 48, size: TYPE.label,
       });
     }
@@ -1281,7 +1290,7 @@ export class Lobby extends Scene {
 
   private showRoomCreateForm() {
     this.onlineScreenActive = false;
-    this.keep(addScrim(this, 0.55).setDepth(100));
+    this.keep(this.add.rectangle(CX, 1819 / 2, GAME_WINDOW_WIDTH, 1819, 0x2a160b, 0.55).setDepth(100).setInteractive());
 
     const panel = document.createElement("section");
     panel.className = "lg-card";
@@ -1289,6 +1298,7 @@ export class Lobby extends Scene {
     panel.innerHTML = `
       <form id="room-create-form">
         <h2 id="room-form-title" style="text-align:center">방 만들기</h2>
+        <p class="lg-sub" style="text-align:center">방 제목과 함께 할 맵을 정해 주세요</p>
         <label class="lg-label" for="room-title">방 제목</label>
         <input class="lg-input" id="room-title" name="title" type="text" minlength="2" maxlength="24" required
           placeholder="예: 사자 구슬 한 판!" autocomplete="off">

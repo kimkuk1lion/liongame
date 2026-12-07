@@ -1,6 +1,5 @@
 import { Curves, Math as PhaserMath, Scene } from "phaser";
 import { GAME_TOP_MARGIN, GAME_WIDTH, GAME_WINDOW_WIDTH } from "../../constants";
-import { centerStage } from "../stage";
 import { clearSavedProgress, createTurnOrder, System, type RenderArgs } from "../../system";
 import type { AiDifficulty } from "../ai";
 import { OnlineRoom, type OnlinePlayer, type OnlineRestartInfo, type OnlineShot } from "../online";
@@ -199,12 +198,6 @@ export class Game extends Scene {
     return index === 0 ? "나" : `컴퓨터 ${this.computerPlayerIds.indexOf(index) + 1}`;
   }
 
-  /** Pointer position in stage coordinates (the camera keeps the stage centred on any screen shape). */
-  private stagePoint(pointer: Phaser.Input.Pointer) {
-    const point = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    return { x: point.x, y: point.y };
-  }
-
   create() {
     this.devEndQKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     this.devEndWKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.W);
@@ -213,7 +206,6 @@ export class Game extends Scene {
     startBackgroundMusic("game");
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
     const boardY = GAME_TOP_MARGIN;
-    centerStage(this);
     drawSavannaBackdrop(this, { sun: false });
     const renderer: BoardRenderer = createBoardRenderer(this, boardX, boardY, this.marbleAppearances);
 
@@ -359,7 +351,7 @@ export class Game extends Scene {
     menuLayer.add(addPanel(this, CX, 900, 900, 1300, { fill: PALETTE.paper, radius: 60 }));
     menuLayer.add(addText(this, CX, 340, "메뉴", { size: TYPE.h1, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
     const addMenuSound = (y: number, label: string, enabledKey: "bgmEnabled" | "sfxEnabled", volumeKey: "bgmVolume" | "sfxVolume") => {
-      menuLayer.add(addText(this, CX - 360, y, label, { size: TYPE.title, display: true, originX: 0 }));
+      menuLayer.add(addText(this, CX - 360, y, label, { size: TYPE.title, originX: 0 }));
       const percent = addText(this, CX + 380, y + 110, `${soundSettings[volumeKey]}%`, { size: TYPE.label, originX: 1 });
       const slider = addSlider(this, CX - 60, y + 110, 560, soundSettings[volumeKey], (value) => {
         soundSettings[volumeKey] = value;
@@ -782,11 +774,11 @@ export class Game extends Scene {
       addButton(this, CX, 1210, 780, 160, "점수 이어서 다음 판", () => restartWithScoreChoice(true), {
         tone: "go", size: TYPE.h2, icon: "play", iconSize: 60, disabled: hostOnly, sound: () => playSoundEffect("ui"),
       }),
-      addButton(this, CX, 1365, 780, 124, "점수 지우고 새 게임", () => restartWithScoreChoice(false), {
-        tone: "neutral", size: TYPE.title, disabled: hostOnly, sound: () => playSoundEffect("ui"),
+      addButton(this, CX, 1365, 780, 120, "새 게임 · 점수 초기화", () => restartWithScoreChoice(false), {
+        tone: "neutral", size: TYPE.label, disabled: hostOnly, sound: () => playSoundEffect("ui"),
       }),
-      addButton(this, CX, 1500, 780, 124, "로비로 나가기", leaveToLobby, {
-        tone: "neutral", size: TYPE.title, icon: "home", iconSize: 48, sound: () => playSoundEffect("ui"),
+      addButton(this, CX, 1500, 780, 120, "로비로 나가기", leaveToLobby, {
+        tone: "neutral", size: TYPE.label, icon: "home", iconSize: 44, sound: () => playSoundEffect("ui"),
       }),
     ];
     gameOverOverlay.add(gameOverButtons);
@@ -893,10 +885,6 @@ export class Game extends Scene {
       timingMeter.setVisible(false);
     };
 
-    const toBoard = (pointer: Phaser.Input.Pointer) => {
-      const stage = this.stagePoint(pointer);
-      return renderer.screenToBoard(stage.x, stage.y);
-    };
     const updateTimingPreview = () => {
       if (dragOrigin && lastPointer) showDrag(lastPointer);
     };
@@ -907,7 +895,7 @@ export class Game extends Scene {
       if (onlineDeparturePending || computerAnimating || uiBlocked()) return;
       if (this.computerPlayerIds.includes(system.getOnlineSnapshot().turn)) return;
       if (this.onlineRoom && this.onlinePlayerIds[system.getOnlineSnapshot().turn] !== this.onlineRoom.playerId) return;
-      const point = toBoard(pointer);
+      const point = renderer.screenToBoard(pointer.x, pointer.y);
       if (placementMode) {
         if (renderer.isInsideBoard(point) && system.placeObstacle(point.x, point.y)) {
           placementMode = false;
@@ -920,28 +908,28 @@ export class Game extends Scene {
       dragOrigin = system.getDraggableMarblePosition(point.x, point.y);
       if (!dragOrigin) return;
       dragStartedAt = performance.now();
-      lastPointer = this.stagePoint(pointer);
+      lastPointer = pointer;
       timingMeter.setVisible(true);
-      showDrag(lastPointer);
+      showDrag(pointer);
       coach?.onDragStart();
     });
 
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
       if (onlineDeparturePending || computerAnimating) return;
       if (placementMode) {
-        const point = toBoard(pointer);
+        const point = renderer.screenToBoard(pointer.x, pointer.y);
         renderer.showPlacement(renderer.isInsideBoard(point) ? point : null, system.canPlaceObstacle(point.x, point.y));
         return;
       }
       if (pointer.isDown && dragOrigin) {
-        lastPointer = this.stagePoint(pointer);
-        showDrag(lastPointer);
+        lastPointer = pointer;
+        showDrag(pointer);
       }
     });
 
     const finishDrag = (pointer: Phaser.Input.Pointer) => {
       if (onlineDeparturePending || computerAnimating || !dragOrigin) return;
-      const point = toBoard(pointer);
+      const point = renderer.screenToBoard(pointer.x, pointer.y);
       const launchX = dragOrigin.x - point.x;
       const launchY = dragOrigin.y - point.y;
       const { spread } = getTiming(performance.now());

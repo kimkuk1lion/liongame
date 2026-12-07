@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Gowun Dodum";
-  src: url("./fonts/GowunDodum-Regular.woff2") format("woff2");
+  src: url("./fonts/GowunDodum-Regular.ttf") format("truetype");
   font-style: normal;
   font-weight: 400 700;
   font-display: block;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: "Jua";
-  src: url("./fonts/Jua-Regular.woff2") format("woff2");
+  src: url("./fonts/Jua-Regular.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
   font-display: block;
@@ -37,7 +37,7 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: #ffe7a6;
+  background: linear-gradient(180deg, #ffe7a6 0%, #ffe7a6 50%, #e58f3c 50%, #e58f3c 100%);
   font-family: var(--lg-font);
   color: var(--lg-ink);
 }
@@ -446,74 +446,4 @@ body {
 .lg-dialog-list .lg-btn.lg-invite-add.lg-invite-sent:disabled {
   opacity: 1;
   cursor: default;
-}
-
-/* ---- one voice for every button: the same chunky Jua face the canvas buttons use ---- */
-.lg-btn,
-.lg-seg-item span,
-.lg-dialog h2,
-.lg-invite-name {
-  font-family: "Jua", var(--lg-font);
-  font-weight: 400;
-  letter-spacing: 0.01em;
-}
-
-.lg-btn {
-  font-size: 20px;
-}
-
-/* Empty status lines take no room; they open up when there is something to say. */
-.lg-message:empty {
-  min-height: 0;
-  margin: 0;
-}
-
-/* Login card: compact enough to sit under the lion on a phone. */
-.lg-card.lg-auth {
-  padding: 22px 22px 16px;
-}
-
-.lg-auth .lg-input {
-  height: 50px;
-}
-
-.lg-auth .lg-note {
-  margin-top: 0;
-}
-
-/* ---- first-load splash (removed once the game draws) ---- */
-.lg-boot {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  background: radial-gradient(circle at 50% 42%, #fff3c8 0 90px, #ffe7a6 91px 100%);
-  color: var(--lg-ink-soft);
-  font-size: 18px;
-  transition: opacity 260ms ease-out;
-}
-
-.lg-boot-marble {
-  width: 72px;
-  height: 72px;
-  border: 4px solid var(--lg-ink);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff6d0 0 12%, var(--lg-sun) 13% 55%, var(--lg-orange) 56%);
-  animation: lg-boot-bounce 700ms ease-in-out infinite alternate;
-}
-
-.lg-boot-done {
-  opacity: 0;
-  pointer-events: none;
-}
-
-@keyframes lg-boot-bounce {
-  to { transform: translateY(-18px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lg-boot-marble { animation: none; }
 }
