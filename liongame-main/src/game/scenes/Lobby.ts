@@ -58,6 +58,7 @@ import {
 import { PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, TYPE } from "../theme";
 import { addLogo, addMascot, marblePreviewTexture } from "../brand";
 import { openGameGuide } from "../gameGuide";
+import { isTutorialDone, resetTutorial } from "../tutorial";
 import { gameAlert, gameChoose, gameConfirm, gamePrompt } from "../dialogs";
 
 const CX = GAME_WINDOW_WIDTH / 2;
@@ -179,15 +180,20 @@ export class Lobby extends Scene {
       });
     }
 
-    this.button(CX, 900, 860, 200, "혼자 플레이", () => this.showStart(), {
+    // The very first solo match is the guided one against an easy computer.
+    this.button(CX, 900, 860, 200, "혼자 플레이", () => (isTutorialDone() ? this.showStart() : this.startTutorial()), {
       tone: "primary", size: TYPE.h1, icon: "play", iconSize: 84, radius: 50,
     });
     this.button(CX, 1118, 860, 176, "온라인 대전", () => this.showOnline(), {
       tone: "secondary", size: TYPE.h2, icon: "globe", iconSize: 74, radius: 46,
     });
-    this.button(CX, 1316, 860, 152, "게임 방법", () => openGameGuide(this), {
-      tone: "gold", size: TYPE.title, icon: "book", iconSize: 58,
+    this.button(CX - 218, 1316, 424, 152, "게임 방법", () => openGameGuide(this), {
+      tone: "gold", size: TYPE.label, icon: "book", iconSize: 52,
     });
+    this.button(CX + 218, 1316, 424, 152, "튜토리얼 다시 보기", () => {
+      resetTutorial();
+      this.startTutorial();
+    }, { tone: "gold", size: TYPE.small });
 
     this.panel(CX, 1600, CONTENT_WIDTH, 230, { fill: PALETTE.cream, radius: 56 });
     const dock: Array<{ label: string; icon: "trophy" | "friends" | "profile" | "sound"; action: () => void }> = [
@@ -1426,6 +1432,18 @@ export class Lobby extends Scene {
       onlinePlayerIds: info.playerIds,
       marbleAppearances: info.playerAppearances,
       onlinePlayerProfiles: info.playerProfiles,
+    });
+  }
+
+  /** Guided first match: me against one easy computer on the first map, no extra obstacles. */
+  private startTutorial() {
+    this.scene.start("Game", {
+      initialMapIndex: 0,
+      initialPlayerCount: 2,
+      marbleAppearances: this.getPlayerMarbleAppearances(2),
+      computerPlayerIds: [1],
+      aiDifficulty: "easy",
+      tutorial: true,
     });
   }
 

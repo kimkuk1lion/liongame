@@ -51,7 +51,7 @@ export function openGameGuide(scene: Phaser.Scene) {
   return layer;
 }
 
-const ITEM_GUIDE: Array<{ type: GameItemType; icon: IconKind; how: string; body: string }> = [
+export const ITEM_GUIDE: Array<{ type: GameItemType; icon: IconKind; how: string; body: string }> = [
   { type: "stability-lens", icon: "gear", how: "먹으면 바로 적용", body: "이 판 내내 발사 방향 흔들림이 절반으로 줄어요." },
   { type: "obstacle-kit", icon: "plus", how: "눌러서 설치", body: "보드를 눌러 원하는 곳에 벽을 하나 세워요. 상대 길을 막을 때 좋아요." },
   { type: "phase-shot", icon: "play", how: "누르고 발사", body: "이번 샷은 장애물을 통과해요. 구슬과는 그대로 부딪혀요." },

@@ -14,6 +14,7 @@ import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import { recordAccountGame } from "../records";
 import { SCORE_RULES } from "../Marble";
 import { openGameGuide, openItemGuide } from "../gameGuide";
+import { TutorialCoach } from "../tutorial";
 import {
   addButton,
   addPanel,
@@ -45,6 +46,8 @@ type GameLaunchData = {
   computerPlayerIds?: number[];
   aiDifficulty?: AiDifficulty;
   marbleAppearances?: MarbleAppearance[];
+  /** Guided first match: me against one easy computer, with step-by-step bubbles. */
+  tutorial?: boolean;
 };
 
 const CX = GAME_WINDOW_WIDTH / 2;
@@ -97,6 +100,7 @@ export class Game extends Scene {
   private aiDifficulty: AiDifficulty = "normal";
   private marbleAppearances: MarbleAppearance[] = [];
   private aiTurnScheduled: number | null = null;
+  private tutorial = false;
 
   constructor() {
     super("Game");
@@ -125,6 +129,7 @@ export class Game extends Scene {
         : { kind: "animal", animal: defaultAnimals[(index - 1) % defaultAnimals.length] }),
     );
     this.aiTurnScheduled = null;
+    this.tutorial = data.tutorial === true && !this.onlineRoom;
     this.manuallyEnded = false;
     this.devEndHoldStartedAt = null;
     this.requestEndGame = null;
@@ -386,7 +391,8 @@ export class Game extends Scene {
     const openMenu = () => menuLayer.setVisible(true);
     // True while the turn-order race plays at the start of a match.
     let introActive = !this.resumeSavedGame;
-    const uiBlocked = () => introActive || menuLayer.visible || Boolean(guideLayer?.active);
+    let coach: TutorialCoach | null = null;
+    const uiBlocked = () => introActive || menuLayer.visible || Boolean(guideLayer?.active) || Boolean(coach?.blocking);
 
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
@@ -431,7 +437,10 @@ export class Game extends Scene {
     };
 
 
-    const turnOrder = createTurnOrder(this.initialPlayerCount, this.obstacleSeed ?? randomObstacleSeed());
+    // The guided match lets me go first so the first bubble shows right away.
+    const turnOrder = this.tutorial
+      ? Array.from({ length: this.initialPlayerCount }, (_, index) => index)
+      : createTurnOrder(this.initialPlayerCount, this.obstacleSeed ?? randomObstacleSeed());
     const system = new System(
       this.initialPlayerCount,
       (args) => {
@@ -536,12 +545,13 @@ export class Game extends Scene {
         if (args.state === "game_over") menuLayer.setVisible(false);
         refreshItemHud();
         resolvePlayerForfeit();
+        coach?.sync(args, args.turn === 0 && args.state === "wait_move" && !introActive && !menuLayer.visible);
       },
       {
         initialMapIndex: this.initialMapIndex,
         resumeSavedGame: this.resumeSavedGame,
         initialScores: this.initialScores,
-        obstaclesEnabled: this.onlineRoom ? this.onlineObstaclesEnabled : loadObstaclesEnabled(),
+        obstaclesEnabled: this.onlineRoom ? this.onlineObstaclesEnabled : this.tutorial ? false : loadObstaclesEnabled(),
         persistProgress: !this.onlineRoom && this.computerPlayerIds.length === 0,
         onSoundEffect: playSoundEffect,
         obstacleSeed: this.obstacleSeed,
@@ -862,6 +872,7 @@ export class Game extends Scene {
       lastPointer = pointer;
       timingMeter.setVisible(true);
       showDrag(pointer);
+      coach?.onDragStart();
     });
 
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
@@ -914,9 +925,11 @@ export class Game extends Scene {
       } else {
         renderer.setPhaseThrough(usedItem === "phase-shot" ? system.getOnlineSnapshot().turn : null);
         renderer.setMagnetTarget(usedItem === "magnet" ? system.getMagnetTarget() : null);
-        if (system.launchMarble(launchX, launchY, spread, Math.random(), usedItem ?? undefined)) armedItem = null;
+        const launched = system.launchMarble(launchX, launchY, spread, Math.random(), usedItem ?? undefined);
+        if (launched) armedItem = null;
         else { renderer.setMagnetTarget(null); renderer.setPhaseThrough(null); }
         refreshItemHud();
+        coach?.onDragEnd(launched);
       }
     };
 
@@ -964,6 +977,18 @@ export class Game extends Scene {
       });
     };
 
+    // Step-by-step bubbles in the guided match; one-time lion/item tips in any match against the computer.
+    if (!this.onlineRoom && (this.tutorial || this.computerPlayerIds.length > 0)) {
+      const itemTypes = Object.keys(GAME_ITEM_DETAILS) as GameItemType[];
+      coach = new TutorialCoach(this, {
+        guided: this.tutorial,
+        renderer,
+        playerIndex: 0,
+        meter: { x: CX, y: 1745, w: 580, h: 150 },
+        itemSlot: (type) => ({ x: RAIL_LEFT_X, y: 400 + itemTypes.indexOf(type) * 168 }),
+      });
+      this.events.once("shutdown", () => { coach?.destroy(); coach = null; });
+    }
     system.render();
     this.events.once("shutdown", () => renderer.destroy());
     if (introActive) {
