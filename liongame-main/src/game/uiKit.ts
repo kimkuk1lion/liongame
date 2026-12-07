@@ -1,6 +1,7 @@
 import { GameObjects, Geom, type Scene } from "phaser";
 import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
 import { blockGameInput } from "./domInput";
+import { STAGE_BLEED_X, STAGE_BLEED_Y } from "./stage";
 import { DISPLAY_FONT_FAMILY, FONT_FAMILY, PALETTE, RADIUS, TONES, TYPE, hex, shiftColor, type Tone } from "./theme";
 
 export { PALETTE, TYPE, PLAYER_COLORS, PLAYER_COLOR_SHADES, hex } from "./theme";
@@ -492,7 +493,7 @@ export function addSlider(
   };
   let dragging = false;
   const setFromPointer = (pointer: Phaser.Input.Pointer) => {
-    const local = pointer.x - (container.x + (container.parentContainer?.x ?? 0));
+    const local = pointer.worldX - (container.x + (container.parentContainer?.x ?? 0));
     current = Math.round(Math.max(0, Math.min(1, (local - left) / width)) * 100);
     draw();
     onChange(current);
@@ -516,14 +517,49 @@ export function addSlider(
 
 /* -------------------------------------------------------------- backdrop */
 
-/** Warm savanna sky with a slow-turning sun and rolling hills. */
+/** Flat-topped acacia, the savanna's silhouette, drawn with its trunk base at (x, y). */
+function drawAcacia(g: Phaser.GameObjects.Graphics, x: number, y: number, size: number, color: number) {
+  const s = size / 100;
+  g.fillStyle(color, 1);
+  g.fillTriangle(x - 7 * s, y, x + 7 * s, y, x + 2 * s, y - 70 * s);
+  g.lineStyle(7 * s, color, 1);
+  g.lineBetween(x + 1 * s, y - 46 * s, x - 34 * s, y - 78 * s);
+  g.lineBetween(x + 2 * s, y - 52 * s, x + 38 * s, y - 80 * s);
+  g.fillEllipse(x - 40 * s, y - 86 * s, 88 * s, 26 * s);
+  g.fillEllipse(x + 30 * s, y - 92 * s, 104 * s, 30 * s);
+  g.fillEllipse(x - 2 * s, y - 100 * s, 120 * s, 28 * s);
+}
+
+/** A rolling ridge across the whole bleed width, filled down to the bottom of the bleed. */
+function fillRidge(g: Phaser.GameObjects.Graphics, color: number, baseY: number, amplitude: number, wavelength: number, phase: number) {
+  const left = -STAGE_BLEED_X;
+  const right = GAME_WINDOW_WIDTH + STAGE_BLEED_X;
+  const bottom = GAME_WINDOW_HEIGHT + STAGE_BLEED_Y;
+  const points: Array<{ x: number; y: number }> = [{ x: left, y: bottom }];
+  for (let x = left; x <= right; x += 40) {
+    points.push({ x, y: baseY - Math.sin((x / wavelength) * Math.PI * 2 + phase) * amplitude });
+  }
+  points.push({ x: right, y: bottom });
+  g.fillStyle(color, 1).fillPoints(points, true);
+}
+
+/**
+ * Warm savanna sky with a slow-turning sun, drifting clouds and a horizon of
+ * dunes and acacias. It reaches past the stage on every side, so whatever
+ * shape the screen is, the scene runs edge to edge.
+ */
 export function drawSavannaBackdrop(scene: Scene, options: { sunX?: number; sunY?: number; sun?: boolean; hills?: boolean } = {}) {
   const width = GAME_WINDOW_WIDTH;
   const height = GAME_WINDOW_HEIGHT;
+  const left = -STAGE_BLEED_X;
+  const top = -STAGE_BLEED_Y;
+  const fullWidth = width + STAGE_BLEED_X * 2;
   const layer = scene.add.container(0, 0).setDepth(-1000);
   const sky = scene.add.graphics();
+  sky.fillStyle(PALETTE.skyTop, 1).fillRect(left, top, fullWidth, STAGE_BLEED_Y);
   sky.fillGradientStyle(PALETTE.skyTop, PALETTE.skyTop, PALETTE.skyBottom, PALETTE.skyBottom, 1);
-  sky.fillRect(0, 0, width, height);
+  sky.fillRect(left, 0, fullWidth, height);
+  sky.fillStyle(PALETTE.skyBottom, 1).fillRect(left, height, fullWidth, STAGE_BLEED_Y);
   layer.add(sky);
 
   if (options.sun !== false) {
@@ -531,12 +567,13 @@ export function drawSavannaBackdrop(scene: Scene, options: { sunX?: number; sunY
     const sunY = options.sunY ?? 360;
     const rays = scene.add.graphics({ x: sunX, y: sunY });
     rays.fillStyle(0xffffff, 0.22);
+    const reach = 2600;
     for (let index = 0; index < 14; index += 1) {
       const a = (Math.PI * 2 * index) / 14;
       const spread = 0.11;
       rays.fillTriangle(0, 0,
-        Math.cos(a - spread) * 1100, Math.sin(a - spread) * 1100,
-        Math.cos(a + spread) * 1100, Math.sin(a + spread) * 1100);
+        Math.cos(a - spread) * reach, Math.sin(a - spread) * reach,
+        Math.cos(a + spread) * reach, Math.sin(a + spread) * reach);
     }
     const glow = scene.add.graphics();
     glow.fillStyle(0xfff3c8, 0.55).fillCircle(sunX, sunY, 250);
@@ -557,16 +594,21 @@ export function drawSavannaBackdrop(scene: Scene, options: { sunX?: number; sunY
   cloud(170, 170, 1, 60);
   cloud(900, 120, 0.8, -50);
   cloud(860, 700, 0.6, -40);
+  // Only seen on taller or wider screens.
+  cloud(300, -220, 0.9, 50);
+  cloud(-420, 260, 1.2, 70);
+  cloud(1520, 420, 1.1, -60);
+  cloud(-760, 900, 0.8, 40);
+  cloud(1820, 980, 0.7, -40);
 
   if (options.hills !== false) {
     const hills = scene.add.graphics();
-    hills.fillStyle(PALETTE.hillFar, 1);
-    hills.fillEllipse(220, height - 40, 1100, 360);
-    hills.fillEllipse(980, height - 10, 900, 300);
-    hills.fillStyle(PALETTE.hillNear, 1);
-    hills.fillEllipse(640, height + 60, 1400, 300);
-    hills.fillStyle(PALETTE.grass, 1);
-    hills.fillEllipse(width / 2, height + 120, 1500, 230);
+    fillRidge(hills, PALETTE.hillFar, height - 150, 34, 900, 0.6);
+    [-880, -420, 1460, 1900].forEach((x, index) => {
+      drawAcacia(hills, x, height - 150 - Math.sin((x / 900) * Math.PI * 2 + 0.6) * 34 + 6, index % 2 ? 120 : 150, 0xd9873b);
+    });
+    fillRidge(hills, PALETTE.hillNear, height - 40, 26, 1300, 2.1);
+    fillRidge(hills, 0xd47a2e, height + 170, 18, 700, 4);
     layer.add(hills);
   }
   return layer;
@@ -576,7 +618,8 @@ export function drawSavannaBackdrop(scene: Scene, options: { sunX?: number; sunY
 
 /** Dim layer that swallows clicks, for in-canvas dialogs. */
 export function addScrim(scene: Scene, alpha = 0.55) {
-  return scene.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 0x2a160b, alpha)
+  return scene.add.rectangle(GAME_WINDOW_WIDTH / 2, GAME_WINDOW_HEIGHT / 2,
+    GAME_WINDOW_WIDTH + STAGE_BLEED_X * 2, GAME_WINDOW_HEIGHT + STAGE_BLEED_Y * 2, 0x2a160b, alpha)
     .setInteractive();
 }
 

@@ -1,5 +1,5 @@
 import type { Scene } from "phaser";
-import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH } from "../../constants";
+import { GAME_HEIGHT, GAME_SCALE, GAME_WIDTH, GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
 import type { GameImpact, RenderArgs } from "../../system";
 import { GAME_ITEM_DETAILS, type GameItemType } from "../items";
 import type { MapObstacle, ObstacleMaterial } from "../maps";
@@ -645,7 +645,7 @@ export function playCaptureEffect(
 function finalCloseUp(scene: Scene, fx: Phaser.GameObjects.Container) {
   const camera = scene.cameras.main;
   const world = fx.getWorldTransformMatrix();
-  const home = { x: camera.width / 2, y: camera.height / 2 };
+  const home = { x: GAME_WINDOW_WIDTH / 2, y: GAME_WINDOW_HEIGHT / 2 };
   const focus = { x: home.x + (world.tx - home.x) * 0.9, y: home.y + (world.ty - home.y) * 0.9 };
   const key = "capture-camera-return";
   (scene.data?.get(key) as Phaser.Time.TimerEvent | undefined)?.remove(false);
@@ -663,7 +663,7 @@ function finalCloseUp(scene: Scene, fx: Phaser.GameObjects.Container) {
 function punchCamera(scene: Scene, fx: Phaser.GameObjects.Container) {
   const camera = scene.cameras.main;
   const world = fx.getWorldTransformMatrix();
-  const home = { x: camera.width / 2, y: camera.height / 2 };
+  const home = { x: GAME_WINDOW_WIDTH / 2, y: GAME_WINDOW_HEIGHT / 2 };
   // Lean a third of the way toward the hit so the board stays in view.
   const focus = { x: home.x + (world.tx - home.x) * 0.35, y: home.y + (world.ty - home.y) * 0.35 };
   camera.pan(focus.x, focus.y, 110, "Quad.easeOut", true);

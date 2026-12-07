@@ -1,5 +1,6 @@
 import { Scene } from "phaser";
 import { GAME_WINDOW_WIDTH } from "../../constants";
+import { centerStage, stageFromClient, visibleStage } from "../stage";
 import { playSoundEffect } from "../audio";
 import { setGuestMode, setSignedIn, isGuestMode, supabase } from "../supabaseClient";
 import { loadAccountMarbleAppearance } from "../appearanceSync";
@@ -11,6 +12,8 @@ type AuthLaunchData = { forceLogin?: boolean };
 export class Auth extends Scene {
   private forceLogin = false;
   private busy = false;
+  private brand?: Phaser.GameObjects.Container;
+  private panel?: HTMLElement;
 
   constructor() {
     super("Auth");
@@ -19,12 +22,18 @@ export class Auth extends Scene {
   init(data: AuthLaunchData = {}) {
     this.forceLogin = data.forceLogin ?? false;
     this.busy = false;
+    this.panel = undefined;
   }
 
   async create() {
     drawSavannaBackdrop(this, { sunY: 330 });
-    addMascot(this, GAME_WINDOW_WIDTH / 2, 300, 230, { kind: "animal", animal: "lion" });
-    addLogo(this, GAME_WINDOW_WIDTH / 2, 560, { subtitle: "당기고, 놓고, 홀인!" });
+    // Mascot + wordmark as one block (local y 0 = top of the block, 560 tall),
+    // so it can be fitted into whatever space the login card leaves above it.
+    const brand = this.add.container(GAME_WINDOW_WIDTH / 2, 0);
+    const mascot = addMascot(this, 0, 130, 230, { kind: "animal", animal: "lion" });
+    brand.add([mascot.shadow, mascot.marble, ...addLogo(this, 0, 390, { subtitle: "당기고, 놓고, 홀인!" })]);
+    this.brand = brand;
+    centerStage(this, () => this.layoutBrand());
     if (!this.forceLogin) {
       try {
         const { data } = await supabase?.auth.getSession() ?? { data: { session: null } };
@@ -49,10 +58,8 @@ export class Auth extends Scene {
 
   private showLoginPanel() {
     const panel = document.createElement("div");
-    panel.className = "lg-card";
+    panel.className = "lg-card lg-auth";
     panel.innerHTML = `
-      <h2>사자 구슬 게임</h2>
-      <p class="lg-sub">로그인하면 기록과 프로필이 계정에 저장돼요</p>
       <form id="email-form">
         <label class="lg-label" for="email">이메일</label>
         <input class="lg-input" id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
@@ -65,10 +72,18 @@ export class Auth extends Scene {
       <button class="lg-btn" id="google-login" type="button">Google 계정으로 로그인</button>
       <button class="lg-btn lg-btn-gold" id="guest-play" type="button">게스트로 바로 플레이</button>
       <div class="lg-message" id="auth-message" role="status" aria-live="polite"></div>
-      <p class="lg-note">게스트 기록은 이 기기에만 남고 계정에 저장되지 않아요</p>
+      <p class="lg-note">게스트 기록은 이 기기에만 남아요</p>
     `;
     attachViewportOverlay(this, panel);
-    panel.style.top = "56vh";
+    // Sit at the bottom of the screen; the lion and the title use the space above.
+    Object.assign(panel.style, {
+      top: "auto",
+      bottom: "max(16px, env(safe-area-inset-bottom))",
+      transform: "translateX(-50%)",
+      maxHeight: "calc(100dvh - 32px)",
+    });
+    this.panel = panel;
+    this.layoutBrand();
 
     const byId = <T extends HTMLElement>(id: string) => panel.querySelector<T>(`#${id}`)!;
     const email = byId<HTMLInputElement>("email");
@@ -89,6 +104,19 @@ export class Auth extends Scene {
       setSignedIn(false);
       this.scene.start("Lobby");
     });
+  }
+
+  /** Fits the lion and title into the space between the top of the screen and the login card. */
+  private layoutBrand() {
+    if (!this.brand) return;
+    const view = visibleStage(this);
+    const cardTop = this.panel?.isConnected
+      ? stageFromClient(this, 0, this.panel.getBoundingClientRect().top).y
+      : view.bottom;
+    const room = cardTop - view.top - 40;
+    const scale = Math.max(0.45, Math.min(1, room / 560));
+    this.brand.setScale(scale);
+    this.brand.setY(view.top + Math.max(10, (room - 560 * scale) / 2));
   }
 
   private async signIn(email: string, password: string, message: HTMLElement) {

@@ -1,4 +1,5 @@
 import { GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../constants";
+import { STAGE_BLEED_X, STAGE_BLEED_Y } from "./stage";
 import type { RenderArgs } from "../system";
 import { playSoundEffect } from "./audio";
 import { GAME_ITEM_DETAILS, type GameItemType } from "./items";
@@ -363,10 +364,13 @@ export class TutorialCoach {
         const left = spot.x - spot.w / 2;
         const top = spot.y - spot.h / 2;
         this.dim.fillStyle(0x000000, alpha);
-        this.dim.fillRect(0, 0, W, top);
-        this.dim.fillRect(0, top + spot.h, W, H - top - spot.h);
-        this.dim.fillRect(0, top, left, spot.h);
-        this.dim.fillRect(left + spot.w, top, W - left - spot.w, spot.h);
+        // Reach past the stage so taller and wider screens are dimmed edge to edge.
+        const L = -STAGE_BLEED_X;
+        const T = -STAGE_BLEED_Y;
+        this.dim.fillRect(L, T, W - 2 * L, top - T);
+        this.dim.fillRect(L, top + spot.h, W - 2 * L, H - T - top - spot.h);
+        this.dim.fillRect(L, top, left - L, spot.h);
+        this.dim.fillRect(left + spot.w, top, W - L - left - spot.w, spot.h);
         const pulse = this.pulseMeter ? 0.5 + 0.5 * Math.sin(this.scene.time.now / 160) : 1;
         this.dim.lineStyle(8 + 4 * pulse, PALETTE.sun, 0.55 + 0.45 * pulse).strokeRoundedRect(left, top, spot.w, spot.h, 44);
       }
