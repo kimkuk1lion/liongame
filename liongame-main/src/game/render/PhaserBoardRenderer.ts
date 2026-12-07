@@ -585,7 +585,7 @@ export function playImpactEffect(scene: Scene, fx: Phaser.GameObjects.Container,
 }
 
 /** How much slower the game-deciding catch plays than a normal one. */
-const FINAL_CAPTURE_SLOW = 2.6;
+const FINAL_CAPTURE_SLOW = 3.2;
 
 export function playCaptureEffect(
   scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number, flatShards = true, final = false,
@@ -640,7 +640,7 @@ export function playCaptureEffect(
 
 /**
  * The game-deciding catch: a deep zoom right onto the break, held while the pieces drift in slow motion,
- * then back to the normal view just before the result screen comes up (one second after the catch).
+ * then back to the normal view just before the result screen comes up (two seconds after the catch).
  */
 function finalCloseUp(scene: Scene, fx: Phaser.GameObjects.Container) {
   const camera = scene.cameras.main;
@@ -652,7 +652,7 @@ function finalCloseUp(scene: Scene, fx: Phaser.GameObjects.Container) {
   camera.pan(focus.x, focus.y, 180, "Quad.easeOut", true);
   camera.zoomTo(2.1, 180, "Quad.easeOut", true);
   camera.shake(420, 0.006, true);
-  const back = scene.time.delayedCall(720, () => {
+  const back = scene.time.delayedCall(1640, () => {
     camera.pan(home.x, home.y, 260, "Sine.easeInOut", true);
     camera.zoomTo(1, 260, "Sine.easeInOut", true);
   });

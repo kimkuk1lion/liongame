@@ -397,7 +397,7 @@ export class Game extends Scene {
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
     // The catch that decides the game plays as a slow close-up; the result screen comes up this long after it.
-    const FINAL_CATCH_REVEAL_MS = 1000;
+    const FINAL_CATCH_REVEAL_MS = 2000;
     let finalCatchAt: number | null = null;
     let gameOverRevealed = false;
     let lastAlive: boolean[] = [];
