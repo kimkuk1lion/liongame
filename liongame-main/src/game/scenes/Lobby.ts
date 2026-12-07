@@ -537,21 +537,21 @@ export class Lobby extends Scene {
         .catch(() => gameAlert(`친구 코드: ${code}`));
     }, { tone: "secondary", icon: "copy", iconSize: 46, size: TYPE.label });
 
-    const actions: Array<{ title: string; subtitle: string; icon: "plus" | "friends" | "users" | "close"; tone?: "danger"; action: () => void }> = [
-      { title: "친구 코드로 추가", subtitle: "상대의 코드를 입력해 요청 보내기", icon: "plus", action: () => { void this.addFriendByCode(); } },
-      { title: `받은 요청 ${requests.length}개`, subtitle: "수락하거나 거절하기", icon: "friends", action: () => { void this.handleFriendRequests(); } },
-      { title: `친구 목록 ${friends.length}명`, subtitle: "등록된 친구 보기", icon: "users", action: () => { void this.showFriendList(); } },
-      { title: "친구 삭제", subtitle: "목록에서 골라 삭제하기", icon: "close", action: () => { void this.deleteFriend(); } },
+    const actions: Array<{ title: string; icon: "plus" | "friends" | "users" | "close"; tone?: "danger"; action: () => void }> = [
+      { title: "친구 코드로 추가", icon: "plus", action: () => { void this.addFriendByCode(); } },
+      { title: `받은 요청 ${requests.length}개`, icon: "friends", action: () => { void this.handleFriendRequests(); } },
+      { title: `친구 목록 ${friends.length}명`, icon: "users", action: () => { void this.showFriendList(); } },
+      { title: "친구 삭제", icon: "close", action: () => { void this.deleteFriend(); } },
     ];
     actions.forEach((item, index) => {
       this.button(CX, 790 + index * 200, 860, 170, item.title, item.action, {
-        tone: index === 0 ? "primary" : "neutral", subtitle: item.subtitle, icon: item.icon, iconSize: 60, size: TYPE.title,
+        tone: index === 0 ? "primary" : "neutral", icon: item.icon, iconSize: 60, size: TYPE.title,
       });
     });
   }
 
   private async addFriendByCode() {
-    const code = await gamePrompt("친구에게 받은 10자리 코드를 입력하세요.", {
+    const code = await gamePrompt("", {
       title: "친구 추가", placeholder: "예: AB12CD34EF", maxLength: 10, okLabel: "요청 보내기",
     });
     if (code === null || !code.trim()) return;
@@ -573,7 +573,7 @@ export class Lobby extends Scene {
       }
       const selected = await gameChoose("받은 요청", requests.map((request) => ({
         label: `${request.avatar} ${request.display_name}`, sub: request.friend_code,
-      })), { message: "처리할 요청을 골라 주세요." });
+      })));
       if (selected === null) return;
       const request = requests[selected];
       const answer = await gameChoose(`${request.avatar} ${request.display_name}`, [
@@ -608,9 +608,9 @@ export class Lobby extends Scene {
       const room = this.onlineDirectory?.findUserRoom(friend.friend_id);
       return {
         label: `${friend.avatar} ${friend.display_name}`,
-        sub: room ? `🟢 '${room.listing.title}' 방에 있어요` : "눌러서 기록 보기",
+        sub: room ? `🟢 '${room.listing.title}' 방에 있어요` : undefined,
       };
-    }), { message: `친구 ${friends.length}명 · 친구를 누르면 기록과 들어갈 수 있는 방이 보여요` });
+    }));
     if (selected === null) return;
     await this.showFriendPage(friends[selected]);
   }
@@ -670,10 +670,7 @@ export class Lobby extends Scene {
         return;
       }
       if (!found) {
-        add(addText(this, CX, 1250, "지금 들어갈 수 있는 방이 없어요", { size: TYPE.title, color: PALETTE.inkSoft }));
-        add(addText(this, CX, 1320, "친구가 온라인 대전에서 방을 만들면 여기에 바로 나타나요.", {
-          size: TYPE.small, bold: false, color: PALETTE.inkSoft, wrap: 840,
-        }));
+        add(addText(this, CX, 1290, "지금 들어갈 수 있는 방이 없어요", { size: TYPE.title, color: PALETTE.inkSoft }));
         return;
       }
       const { listing, isHost } = found;
@@ -709,7 +706,7 @@ export class Lobby extends Scene {
       }
       const selected = await gameChoose("친구 삭제", friends.map((friend) => ({
         label: `${friend.avatar} ${friend.display_name}`, sub: friend.friend_code,
-      })), { message: "삭제할 친구를 골라 주세요.", cancelLabel: "취소" });
+      })), { cancelLabel: "취소" });
       if (selected === null) return;
       const friend = friends[selected];
       const confirmed = await gameConfirm(`${friend.display_name}님을 친구 목록에서 삭제할까요?`, {
@@ -1601,7 +1598,7 @@ export class Lobby extends Scene {
       if (delivery === "shown") return "초대를 보냈어요! 친구 화면에 초대 창이 떴어요.";
       if (delivery === "busy") return "친구가 지금 게임 중이에요. 끝나면 다시 초대해 보세요.";
       return "초대를 보냈어요. 친구가 게임을 켜 두지 않았다면 받지 못할 수 있어요.";
-    }, { message: room.hasPassword ? "+를 누르면 바로 초대돼요. 초대받은 친구는 비밀번호 없이 들어와요." : "+를 누르면 바로 초대돼요." });
+    });
   }
 
   /**
