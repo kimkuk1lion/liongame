@@ -13,6 +13,8 @@ export type AiShot = {
 
 const MARBLE_RADIUS = (25 / 2) * GAME_SCALE;
 const HOLE_RADIUS = (35 / 2) * GAME_SCALE;
+/** Same hit forgiveness as System.CONTACT_TOLERANCE, so AI predictions match real results. */
+const CONTACT_TOLERANCE = MARBLE_RADIUS * 0.08;
 
 export function chooseAiShot(
   marbles: readonly Marble[],
@@ -158,7 +160,7 @@ function simulateShotValue(
     });
     if (!moving.lion) {
       const target = map.holes[moving.hole];
-      if (target && overlaps(target.x, target.y, moving.x, moving.y, HOLE_RADIUS, MARBLE_RADIUS)) {
+      if (target && overlaps(target.x, target.y, moving.x, moving.y, HOLE_RADIUS, MARBLE_RADIUS + CONTACT_TOLERANCE)) {
         moveToNextHole(moving, map);
         reachedTargetHole = true;
         break;
@@ -169,7 +171,7 @@ function simulateShotValue(
     for (const other of marbles) {
       if (other.id === moving.id || !other.alive) continue;
       if (other.inHole && (!moving.lion || !lionCanReach(other, map.holes.length))) continue;
-      if (!overlaps(other.x, other.y, moving.x, moving.y, MARBLE_RADIUS, MARBLE_RADIUS)) continue;
+      if (!overlaps(other.x, other.y, moving.x, moving.y, MARBLE_RADIUS, MARBLE_RADIUS + CONTACT_TOLERANCE)) continue;
       if (moving.lion) {
         // Matches System: the lion keeps rolling after a capture.
         other.alive = false;

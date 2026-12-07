@@ -88,6 +88,8 @@ type State = "wait_move" | "moving" | "game_over";
 
 const MARBLE_RADIUS = (25 / 2) * GAME_SCALE;
 const HOLE_RADIUS = (35 / 2) * GAME_SCALE;
+/** Small forgiveness added to hit checks only (marble↔marble, marble↔hole); physics and visuals are unchanged. */
+export const CONTACT_TOLERANCE = MARBLE_RADIUS * 0.08;
 const PHYSICS_STEP_MS = 1000 / 60;
 const DRAG_PICKUP_RADIUS = 30 * GAME_SCALE;
 const MIN_PULL_DISTANCE = 5 * GAME_SCALE;
@@ -434,7 +436,7 @@ export class System {
     if (!marble.lion) {
       const targetHole = this.currentMap.holes[marble.hole];
 
-      if (collision(targetHole.x, targetHole.y, marble.x, marble.y, HOLE_RADIUS, MARBLE_RADIUS)) {
+      if (collision(targetHole.x, targetHole.y, marble.x, marble.y, HOLE_RADIUS, MARBLE_RADIUS + CONTACT_TOLERANCE)) {
         this.onSoundEffect?.("hole");
         this.onImpact?.({ kind: "hole", x: targetHole.x, y: targetHole.y, marbleId: marble.id, points: SCORE_RULES.holeEntry });
         this.nextHole(marble, true);
@@ -451,7 +453,7 @@ export class System {
         continue;
       }
       if (
-        collision(otherMarble.x, otherMarble.y, marble.x, marble.y, MARBLE_RADIUS, MARBLE_RADIUS)
+        collision(otherMarble.x, otherMarble.y, marble.x, marble.y, MARBLE_RADIUS, MARBLE_RADIUS + CONTACT_TOLERANCE)
       ) {
         if (marble.lion) {
           // The lion keeps rolling through its prey; the turn only ends early if the game is decided.
