@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { parseRecords, type PlayerRecords } from "./records";
 
 export type FriendSummary = {
   friend_id: string;
@@ -46,4 +47,20 @@ export function respondToFriendRequest(requestId: number, accept: boolean) {
 
 export function removeFriend(friendId: string) {
   return rpc<null>("remove_friend", { p_friend_id: friendId });
+}
+
+/** A friend's games, wins and best score. Needs the friend_records migration. */
+export async function getFriendRecords(friendId: string): Promise<PlayerRecords> {
+  return parseRecords(await rpc<unknown>("get_friend_records", { p_friend_id: friendId }));
+}
+
+/** The signed-in account's id, or null for guests and signed-out players. */
+export async function getMyUserId() {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.user?.id ?? null;
+  } catch {
+    return null;
+  }
 }

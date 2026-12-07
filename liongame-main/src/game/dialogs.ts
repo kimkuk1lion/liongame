@@ -119,3 +119,67 @@ export function gameChoose(title: string, choices: Choice[], options: { message?
     card.append(list, el("hr", "lg-dialog-rule"), button(options.cancelLabel ?? "닫기", "neutral", () => done(null)));
   }, null);
 }
+
+export type InviteCandidate = {
+  id: string;
+  label: string;
+  /** Shown under the name; when set together with disabled, the + button is hidden. */
+  sub?: string;
+  disabled?: boolean;
+};
+
+/**
+ * Friend picker for room invites: each friend has a + button that sends an invite right away.
+ * `invite` resolves with the line to show under that friend afterwards, or throws on failure.
+ */
+export function gameInviteFriends(
+  candidates: InviteCandidate[],
+  invite: (id: string) => Promise<string>,
+  options: { title?: string; message?: string } = {},
+) {
+  return showDialog<void>(options.title ?? "친구 초대", options.message, (card, done) => {
+    const list = el("div", "lg-dialog-list lg-invite-list");
+    if (candidates.length === 0) {
+      list.append(el("p", "lg-dialog-message", "아직 등록된 친구가 없어요.\n로비의 친구 메뉴에서 친구 코드로 추가해 보세요."));
+    }
+    candidates.forEach((candidate) => {
+      const row = el("div", "lg-invite-row");
+      const info = el("div", "lg-invite-info");
+      info.append(el("span", "lg-invite-name", candidate.label));
+      const sub = el("span", "lg-dialog-sub", candidate.sub ?? "");
+      info.append(sub);
+      row.append(info);
+      if (!candidate.disabled) {
+        const add = el("button", "lg-btn lg-btn-secondary lg-invite-add", "+");
+        add.type = "button";
+        add.setAttribute("aria-label", `${candidate.label} 초대하기`);
+        add.addEventListener("click", () => {
+          playSoundEffect("ui");
+          add.disabled = true;
+          add.textContent = "…";
+          sub.textContent = "초대를 보내는 중…";
+          invite(candidate.id)
+            .then((line) => {
+              add.textContent = "✓";
+              add.classList.add("lg-invite-sent");
+              sub.textContent = line;
+              // A second invite is allowed after a short pause, e.g. when the friend missed the popup.
+              window.setTimeout(() => {
+                add.disabled = false;
+                add.textContent = "+";
+                add.classList.remove("lg-invite-sent");
+              }, 6000);
+            })
+            .catch((error: unknown) => {
+              add.disabled = false;
+              add.textContent = "+";
+              sub.textContent = error instanceof Error ? error.message : "초대를 보내지 못했어요.";
+            });
+        });
+        row.append(add);
+      }
+      list.append(row);
+    });
+    card.append(list, el("hr", "lg-dialog-rule"), button("닫기", "neutral", () => done()));
+  }, undefined);
+}

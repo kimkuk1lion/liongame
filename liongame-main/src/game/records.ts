@@ -8,7 +8,7 @@ export type PlayerRecords = {
 
 const EMPTY_RECORDS: PlayerRecords = { gamesPlayed: 0, wins: 0, bestScore: 0 };
 
-function parseRecords(value: unknown): PlayerRecords {
+export function parseRecords(value: unknown): PlayerRecords {
   if (!value || typeof value !== "object") return { ...EMPTY_RECORDS };
   const record = value as Partial<PlayerRecords>;
   const gamesPlayed = integerOrZero(record.gamesPlayed);

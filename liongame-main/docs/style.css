@@ -398,3 +398,52 @@ body {
 .lg-seg-item:active span {
   transform: translateY(2px);
 }
+
+/* Friend invite picker */
+.lg-invite-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 3px solid var(--lg-ink);
+  border-radius: 18px;
+  background: var(--lg-cream, #fff6e3);
+  text-align: left;
+}
+
+.lg-invite-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.lg-invite-name {
+  display: block;
+  font-weight: 700;
+  font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lg-dialog-list .lg-btn.lg-invite-add {
+  flex: none;
+  width: 56px;
+  min-height: 52px;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 30px;
+  line-height: 1;
+  text-align: center;
+}
+
+.lg-dialog-list .lg-btn.lg-invite-add.lg-invite-sent {
+  background: var(--lg-sun);
+  box-shadow: 0 6px 0 var(--lg-sun-shade), 0 6px 0 3px var(--lg-ink);
+  color: var(--lg-ink);
+}
+
+.lg-dialog-list .lg-btn.lg-invite-add.lg-invite-sent:disabled {
+  opacity: 1;
+  cursor: default;
+}

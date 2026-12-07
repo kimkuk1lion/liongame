@@ -11,6 +11,8 @@ export type OnlinePlayer = {
   joinedAt: number;
   appearance: MarbleAppearance;
   profile: PlayerProfile;
+  /** Account id of a signed-in player, so the host can see which friends are already here. */
+  userId?: string;
 };
 
 export type OnlineStartInfo = {
@@ -55,10 +57,19 @@ export type OnlineRoomListing = {
   playerCount: number;
   /** Missing for rooms made by older clients. */
   settings?: OnlineRoomSettings;
+  /** Account id of the host, when the host is signed in. */
+  hostUserId?: string;
+};
+
+/** Where a signed-in player currently is in the room directory. */
+export type OnlineUserRoom = {
+  listing: OnlineRoomListing;
+  isHost: boolean;
 };
 
 type DirectoryMember = {
   playerId: string;
+  userId?: string | null;
   roomCode?: string | null;
   roomListing?: { code: string; title: string; hasPassword: boolean; settings?: OnlineRoomSettings; status: "waiting" | "playing" };
   presence_ref?: string;
@@ -70,12 +81,16 @@ function isRoomSettings(value: unknown): value is OnlineRoomSettings {
   return Number.isInteger(settings.mapIndex) && settings.mapIndex! >= 0 && typeof settings.obstaclesEnabled === "boolean";
 }
 
+export { createId };
+
 export function isOnlineConfigured() {
   return isSupabaseConfigured();
 }
 
 export class OnlineDirectory {
   readonly playerId = createId();
+  constructor(readonly userId: string | null = null) {}
+
   private channel: RealtimeChannel | null = null;
   private roomsChanged?: (rooms: OnlineRoomListing[]) => void;
   private currentRoomCode: string | null = null;
@@ -124,9 +139,28 @@ export class OnlineDirectory {
         hasPassword: listing.hasPassword,
         playerCount,
         settings: isRoomSettings(listing.settings) ? listing.settings : undefined,
+        hostUserId: typeof member.userId === "string" ? member.userId : undefined,
       });
     });
     return [...listings.values()].sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  /** The waiting room a signed-in player is in right now (as host or guest), if it can be joined. */
+  findUserRoom(userId: string): OnlineUserRoom | null {
+    if (!this.channel) return null;
+    const members = Object.values(this.channel.presenceState<DirectoryMember>()).flat();
+    const rooms = this.rooms;
+    const hosted = rooms.find((room) => room.hostUserId === userId);
+    if (hosted) return { listing: hosted, isHost: true };
+    const member = members.find((candidate) => candidate.userId === userId && candidate.roomCode);
+    const joined = member ? rooms.find((room) => room.code === member.roomCode) : undefined;
+    return joined ? { listing: joined, isHost: false } : null;
+  }
+
+  /** Whether a signed-in player has the online screen open somewhere right now. */
+  isUserOnline(userId: string) {
+    if (!this.channel) return false;
+    return Object.values(this.channel.presenceState<DirectoryMember>()).flat().some((member) => member.userId === userId);
   }
 
   onRoomsChanged(callback: (rooms: OnlineRoomListing[]) => void) {
@@ -152,7 +186,7 @@ export class OnlineDirectory {
 
   private async track() {
     if (!this.channel) return;
-    await this.channel.track({ playerId: this.playerId, roomCode: this.currentRoomCode, roomListing: this.listing });
+    await this.channel.track({ playerId: this.playerId, userId: this.userId, roomCode: this.currentRoomCode, roomListing: this.listing });
   }
 }
 
@@ -177,6 +211,7 @@ export class OnlineRoom {
     private readonly password: string,
     private readonly appearance: MarbleAppearance,
     private readonly profile: PlayerProfile,
+    private readonly userId: string | null = null,
   ) {}
 
   static async create(
@@ -187,7 +222,7 @@ export class OnlineRoom {
     appearance: MarbleAppearance,
     profile: PlayerProfile,
   ) {
-    const room = new OnlineRoom(createRoomCode(), true, title, Boolean(password), settings, password, appearance, profile);
+    const room = new OnlineRoom(createRoomCode(), true, title, Boolean(password), settings, password, appearance, profile, directory.userId);
     room.directory = directory;
     await room.connect();
     await directory.setRoom(room.code, { code: room.code, title, hasPassword: Boolean(password), playerCount: 1, settings });
@@ -199,7 +234,7 @@ export class OnlineRoom {
     if (!/^[A-HJ-NP-Z2-9]{8}$/.test(normalizedCode)) {
       throw new Error("방 코드는 영문 대문자와 숫자 8자리입니다.");
     }
-    const room = new OnlineRoom(normalizedCode, false, listing.title, listing.hasPassword, listing.settings, password, appearance, profile);
+    const room = new OnlineRoom(normalizedCode, false, listing.title, listing.hasPassword, listing.settings, password, appearance, profile, directory.userId);
     room.directory = directory;
     await room.connect();
     await new Promise((resolve) => window.setTimeout(resolve, 450));
@@ -229,10 +264,17 @@ export class OnlineRoom {
           joinedAt: member.joinedAt,
           appearance: member.appearance ?? { kind: "animal", animal: "lion" },
           profile: member.profile ?? { name: "플레이어", avatar: "🦁" },
+          userId: typeof member.userId === "string" ? member.userId : undefined,
         });
       }
     });
     return [...uniquePlayers.values()].sort((a, b) => a.joinedAt - b.joinedAt || a.playerId.localeCompare(b.playerId));
+  }
+
+  /** What a friend needs to join this room from an invite; only the host hands out invites. */
+  get inviteDetails() {
+    if (!this.isHost) return null;
+    return { roomCode: this.code, title: this.title, hasPassword: this.hasPassword, settings: this.settings, password: this.password };
   }
 
   onPlayersChanged(callback: (players: OnlinePlayer[]) => void) {
@@ -356,6 +398,7 @@ export class OnlineRoom {
                 joinedAt: this.joinedAt,
                 appearance: this.appearance,
                 profile: this.profile,
+                userId: this.userId ?? undefined,
               });
               resolve();
             } catch {

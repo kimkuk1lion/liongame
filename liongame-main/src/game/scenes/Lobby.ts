@@ -34,9 +34,12 @@ import { loadPlayerRecords } from "../records";
 import { loadAccountUploads, saveAccountBackgroundUpload, saveAccountMarbleAppearance } from "../appearanceSync";
 import { PROFILE_BACKGROUNDS, presetBackgroundValue, resolveBoxBackground } from "../profileBackgrounds";
 import {
+  getFriendRecords,
   getFriends,
   getIncomingFriendRequests,
   getMyFriendCode,
+  getMyUserId,
+  type FriendSummary,
   removeFriend,
   respondToFriendRequest,
   sendFriendRequest,
@@ -59,7 +62,9 @@ import { PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, TYPE } from "../theme";
 import { addLogo, addMascot, marblePreviewTexture } from "../brand";
 import { openGameGuide } from "../gameGuide";
 import { isTutorialDone, resetTutorial } from "../tutorial";
-import { gameAlert, gameChoose, gameConfirm, gamePrompt } from "../dialogs";
+import { gameAlert, gameChoose, gameConfirm, gameInviteFriends, gamePrompt } from "../dialogs";
+import { InviteInbox, sendRoomInvite, type RoomInvite } from "../invites";
+import type { PlayerRecords } from "../records";
 
 const CX = GAME_WINDOW_WIDTH / 2;
 const CONTENT_WIDTH = 940;
@@ -85,6 +90,12 @@ export class Lobby extends Scene {
   private onlineListings: OnlineRoomListing[] = [];
   private onlineScreenActive = false;
   private onlineDirectoryConnecting = false;
+  /** Signed-in account id, or null for guests. Friends and invites only work with an account. */
+  private accountUserId: string | null = null;
+  private inviteInbox: InviteInbox | null = null;
+  /** Redraws the open friend page when rooms open or close. */
+  private friendPageRefresh: (() => void) | null = null;
+  private inWaitingRoom = false;
 
   constructor() {
     super("Lobby");
@@ -99,6 +110,8 @@ export class Lobby extends Scene {
   }
 
   create() {
+    // Any match that brought us back here has already left its room.
+    this.onlineRoom = null;
     this.selectedMap = loadMapSelection(GAME_MAPS.length);
     this.obstaclesEnabled = loadObstaclesEnabled();
     this.soundSettings = loadSoundSettings();
@@ -108,12 +121,36 @@ export class Lobby extends Scene {
     startBackgroundMusic("lobby");
     drawSavannaBackdrop(this, { sunY: 330 });
     this.showMenu();
+    void this.linkAccount();
+  }
+
+  /**
+   * Starts listening for friends' room invites for the signed-in account.
+   * The Lobby scene object lives for the whole page, so this runs once per account.
+   */
+  private async linkAccount() {
+    const userId = isGuestMode() ? null : await getMyUserId();
+    if (userId === this.accountUserId && (this.inviteInbox || !userId)) return;
+    this.accountUserId = userId;
+    await this.inviteInbox?.disconnect();
+    this.inviteInbox = null;
+    if (this.onlineDirectory && this.onlineDirectory.userId !== userId && !this.onlineRoom) {
+      void this.onlineDirectory.disconnect();
+      this.onlineDirectory = null;
+      this.onlineListings = [];
+    }
+    if (!userId) return;
+    const inbox = new InviteInbox(userId, (invite) => this.receiveInvite(invite));
+    this.inviteInbox = inbox;
+    await inbox.connect();
   }
 
   /* ------------------------------------------------------------ helpers */
 
   private clearView() {
     this.onlineScreenActive = false;
+    this.inWaitingRoom = false;
+    this.friendPageRefresh = null;
     this.viewCleanups.forEach((cleanup) => cleanup());
     this.viewCleanups = [];
     this.tweens.killTweensOf(this.viewObjects);
@@ -554,17 +591,112 @@ export class Lobby extends Scene {
   }
 
   private async showFriendList() {
+    let friends: FriendSummary[];
     try {
-      const friends = await getFriends();
-      if (friends.length === 0) {
-        void gameAlert("아직 등록된 친구가 없어요. 친구 코드로 요청을 보내 보세요.", "친구 목록");
-        return;
-      }
-      await gameChoose("친구 목록", friends.map((friend) => ({
-        label: `${friend.avatar} ${friend.display_name}`, sub: friend.friend_code,
-      })), { message: `친구 ${friends.length}명` });
+      friends = await getFriends();
     } catch (error) {
       void gameAlert(error instanceof Error ? error.message : "친구 목록을 불러오지 못했습니다.", "오류");
+      return;
+    }
+    if (friends.length === 0) {
+      void gameAlert("아직 등록된 친구가 없어요. 친구 코드로 요청을 보내 보세요.", "친구 목록");
+      return;
+    }
+    // Room status comes from the online room list, so connect to it in the background.
+    void this.connectOnlineDirectory();
+    const selected = await gameChoose("친구 목록", friends.map((friend) => {
+      const room = this.onlineDirectory?.findUserRoom(friend.friend_id);
+      return {
+        label: `${friend.avatar} ${friend.display_name}`,
+        sub: room ? `🟢 '${room.listing.title}' 방에 있어요` : "눌러서 기록 보기",
+      };
+    }), { message: `친구 ${friends.length}명 · 친구를 누르면 기록과 들어갈 수 있는 방이 보여요` });
+    if (selected === null) return;
+    await this.showFriendPage(friends[selected]);
+  }
+
+  /** One friend's records, plus the waiting room they are in so you can jump straight in. */
+  private async showFriendPage(friend: FriendSummary) {
+    this.clearView();
+    this.addHeader("친구 정보", () => { void this.showFriends(); });
+
+    this.panel(CX, 340, CONTENT_WIDTH, 220, { fill: PALETTE.paper });
+    this.text(CX - CONTENT_WIDTH / 2 + 110, 340, friend.avatar, { size: TYPE.h1 });
+    fitText(this.text(CX - CONTENT_WIDTH / 2 + 200, 310, friend.display_name, { size: TYPE.h2, originX: 0 }), 640);
+    this.text(CX - CONTENT_WIDTH / 2 + 200, 378, `친구 코드 ${friend.friend_code}`, { size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0 });
+
+    this.sectionLabel(520, "기록");
+    const loading = this.text(CX, 760, "기록을 불러오는 중…", { size: TYPE.body, color: PALETTE.inkSoft });
+    const drawRecords = (records: PlayerRecords | null) => {
+      if (!loading.active) return;
+      loading.destroy();
+      if (!records) {
+        this.panel(CX, 760, CONTENT_WIDTH, 300, { fill: PALETTE.paper });
+        this.text(CX, 760, "친구의 기록을 불러오지 못했어요.\n잠시 후 다시 열어 보세요.", { size: TYPE.body, color: PALETTE.inkSoft, wrap: 840 });
+        return;
+      }
+      const winRate = records.gamesPlayed === 0 ? 0 : Math.round((records.wins / records.gamesPlayed) * 100);
+      const stats: Array<{ label: string; value: string; tone: number }> = [
+        { label: "최고 점수", value: `${records.bestScore}점`, tone: PALETTE.sun },
+        { label: "승률", value: `${winRate}%`, tone: PALETTE.grass },
+        { label: "플레이", value: `${records.gamesPlayed}판`, tone: PALETTE.teal },
+        { label: "승리", value: `${records.wins}번`, tone: PALETTE.orange },
+      ];
+      stats.forEach((stat, index) => {
+        const x = CX + (index % 2 === 0 ? -236 : 236);
+        const y = 680 + Math.floor(index / 2) * 250;
+        this.panel(x, y, 450, 220, { fill: PALETTE.paper });
+        const chip = this.keep(this.add.graphics());
+        chip.fillStyle(stat.tone, 1).fillRoundedRect(x - 130, y - 86, 260, 60, 30).lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(x - 130, y - 86, 260, 60, 30);
+        this.text(x, y - 56, stat.label, { size: TYPE.label, color: stat.tone === PALETTE.sun ? PALETTE.ink : PALETTE.white });
+        fitText(this.text(x, y + 36, stat.value, { size: TYPE.h1 }), 400);
+      });
+    };
+    getFriendRecords(friend.friend_id).then(drawRecords, () => drawRecords(null));
+
+    this.sectionLabel(1060, "친구의 방");
+    let roomObjects: Phaser.GameObjects.GameObject[] = [];
+    const drawRoom = () => {
+      roomObjects.forEach((object) => object.destroy());
+      roomObjects = [];
+      const directory = this.onlineDirectory;
+      const found = directory?.findUserRoom(friend.friend_id) ?? null;
+      const add = <T extends Phaser.GameObjects.GameObject>(object: T) => { roomObjects.push(object); return object; };
+      add(addPanel(this, CX, 1290, CONTENT_WIDTH, 380, { fill: found ? PALETTE.paper : PALETTE.cream, radius: 44 }));
+      if (!directory) {
+        add(addText(this, CX, 1290, this.onlineDirectoryConnecting ? "방 목록을 확인하는 중…" : "온라인에 연결하지 못해 방을 확인할 수 없어요.", {
+          size: TYPE.body, color: PALETTE.inkSoft, wrap: 840,
+        }));
+        return;
+      }
+      if (!found) {
+        add(addText(this, CX, 1250, "지금 들어갈 수 있는 방이 없어요", { size: TYPE.title, color: PALETTE.inkSoft }));
+        add(addText(this, CX, 1320, "친구가 온라인 대전에서 방을 만들면 여기에 바로 나타나요.", {
+          size: TYPE.small, bold: false, color: PALETTE.inkSoft, wrap: 840,
+        }));
+        return;
+      }
+      const { listing, isHost } = found;
+      const full = listing.playerCount >= 4;
+      const left = CX - CONTENT_WIDTH / 2 + 50;
+      const chip = add(this.add.graphics());
+      chip.fillStyle(isHost ? PALETTE.sun : PALETTE.teal, 1).fillRoundedRect(left, 1132, 240, 58, 29)
+        .lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(left, 1132, 240, 58, 29);
+      add(addText(this, left + 120, 1161, isHost ? "친구가 만든 방" : "친구가 참가한 방", { size: TYPE.small, color: isHost ? PALETTE.ink : PALETTE.white }));
+      add(addText(this, CX + CONTENT_WIDTH / 2 - 50, 1161, `${listing.playerCount}/4`, { size: TYPE.label, color: PALETTE.tealShade, originX: 1 }));
+      add(fitText(addText(this, left, 1236, `${listing.hasPassword ? "🔒 " : ""}${listing.title}`, { size: TYPE.title, originX: 0 }), 840));
+      add(addText(this, left, 1296, this.describeRoomSettings(listing.settings), { size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0 }));
+      add(addButton(this, CX, 1400, 840, 120, full ? "방이 가득 찼어요" : "이 방에 들어가기", () => {
+        this.onlineMessage = "";
+        void this.joinOnlineRoom(listing);
+      }, { tone: "go", icon: "play", iconSize: 48, size: TYPE.title, sound: () => playSoundEffect("ui") })).setEnabled(!full);
+    };
+    this.viewCleanups.push(() => roomObjects.forEach((object) => object.destroy()));
+    this.friendPageRefresh = drawRoom;
+    drawRoom();
+    if (!this.onlineDirectory) {
+      await this.connectOnlineDirectory();
+      if (this.friendPageRefresh === drawRoom) drawRoom();
     }
   }
 
@@ -1108,16 +1240,25 @@ export class Lobby extends Scene {
     }
   }
 
-  private async connectOnlineDirectory() {
-    if (this.onlineDirectoryConnecting || this.onlineDirectory) return;
+  private directoryConnection: Promise<void> | null = null;
+
+  /** Connects the online room list once; callers that arrive while it is connecting wait for the same attempt. */
+  private connectOnlineDirectory() {
+    if (this.onlineDirectory) return Promise.resolve();
+    this.directoryConnection ??= this.openOnlineDirectory().finally(() => { this.directoryConnection = null; });
+    return this.directoryConnection;
+  }
+
+  private async openOnlineDirectory() {
     this.onlineDirectoryConnecting = true;
     try {
-      const directory = new OnlineDirectory();
+      const directory = new OnlineDirectory(isGuestMode() ? null : await getMyUserId());
       await directory.connect();
       this.onlineDirectory = directory;
       directory.onRoomsChanged((rooms) => {
         this.onlineListings = rooms;
         if (this.onlineScreenActive) this.showOnline();
+        this.friendPageRefresh?.();
       });
     } catch (error) {
       this.onlineMessage = error instanceof Error ? error.message : "방 목록을 불러오지 못했습니다.";
@@ -1261,14 +1402,17 @@ export class Lobby extends Scene {
     }
   }
 
-  private async joinOnlineRoom(listing: OnlineRoomListing) {
+  /** Joins a listed room. An invite passes the room password along so the friend does not have to type it. */
+  private async joinOnlineRoom(listing: OnlineRoomListing, invitedPassword?: string) {
     if (!this.onlineDirectory) return;
     if (listing.playerCount >= 4) {
       this.onlineMessage = "이미 최대 인원이 참가한 방입니다.";
       this.showOnline();
       return;
     }
-    const password = listing.hasPassword
+    const password = invitedPassword !== undefined
+      ? invitedPassword
+      : listing.hasPassword
       ? await gamePrompt("방장이 알려 준 비밀번호를 입력해 주세요.", { title: "비밀번호 방", type: "password", okLabel: "참가" })
       : "";
     if (password === null) return;
@@ -1319,6 +1463,7 @@ export class Lobby extends Scene {
     const room = this.onlineRoom;
     if (!room) return;
     this.clearView();
+    this.inWaitingRoom = true;
     this.addHeader("대기실", () => {
       if (room.isHost) void room.close(); else void room.leave();
       this.onlineRoom = null;
@@ -1332,7 +1477,8 @@ export class Lobby extends Scene {
     this.text(CX, 384, `${this.describeRoomSettings(room.settings)} · ${room.hasPassword ? "비밀번호 방" : "공개 방"}`, {
       size: TYPE.small, bold: false, color: PALETTE.inkSoft,
     });
-    this.button(CX, 470, 620, 110, `초대 코드 ${room.code}`, () => {
+    const canInvite = room.isHost && Boolean(this.accountUserId);
+    this.button(canInvite ? CX - 230 : CX, 470, canInvite ? 440 : 620, 110, `초대 코드 ${room.code}`, () => {
       if (!navigator.clipboard) {
         void gameAlert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`);
         return;
@@ -1341,6 +1487,11 @@ export class Lobby extends Scene {
         .then(() => gameAlert("방 코드를 복사했습니다. 친구에게 공유해 주세요."))
         .catch(() => gameAlert(`방 코드: ${room.code}${room.hasPassword ? "\n방 비밀번호도 따로 전달하세요." : ""}`));
     }, { tone: "gold", icon: "copy", iconSize: 44, size: TYPE.label });
+    if (canInvite) {
+      this.button(CX + 240, 470, 420, 110, "친구 초대", () => { void this.openInviteFriends(room); }, {
+        tone: "secondary", icon: "friends", iconSize: 48, size: TYPE.label,
+      });
+    }
 
     this.sectionLabel(630, "참가자");
     const countText = this.text(GAME_WINDOW_WIDTH - 70, 634, "", { size: TYPE.label, color: PALETTE.inkSoft, originX: 1 });
@@ -1414,6 +1565,86 @@ export class Lobby extends Scene {
       room.onGameStarted((info) => this.launchOnlineGame(room, info));
     }
     updateRoster(room.players);
+  }
+
+  /* ------------------------------------------------------------ invites */
+
+  /** Host only: friend list with a + button per friend that sends a room invite. */
+  private async openInviteFriends(room: OnlineRoom) {
+    const details = room.inviteDetails;
+    if (!details) return;
+    let friends: FriendSummary[];
+    let me: PlayerProfile;
+    try {
+      [friends, me] = await Promise.all([getFriends(), this.getCurrentPlayerProfile()]);
+    } catch (error) {
+      void gameAlert(error instanceof Error ? error.message : "친구 목록을 불러오지 못했습니다.", "오류");
+      return;
+    }
+    const fromUserId = this.accountUserId;
+    if (!fromUserId || this.onlineRoom !== room) return;
+    const inRoom = new Set(room.players.map((player) => player.userId).filter(Boolean));
+    await gameInviteFriends(friends.map((friend) => ({
+      id: friend.friend_id,
+      label: `${friend.avatar} ${friend.display_name}`,
+      sub: inRoom.has(friend.friend_id) ? "이미 이 방에 있어요" : undefined,
+      disabled: inRoom.has(friend.friend_id),
+    })), async (friendId) => {
+      if (this.onlineRoom !== room) throw new Error("이미 닫힌 방이에요.");
+      if (room.players.length >= 4) throw new Error("방이 가득 차서 더 초대할 수 없어요.");
+      const delivery = await sendRoomInvite(friendId, {
+        ...details,
+        fromUserId,
+        fromName: me.name,
+        fromAvatar: me.avatar,
+      });
+      if (delivery === "shown") return "초대를 보냈어요! 친구 화면에 초대 창이 떴어요.";
+      if (delivery === "busy") return "친구가 지금 게임 중이에요. 끝나면 다시 초대해 보세요.";
+      return "초대를 보냈어요. 친구가 게임을 켜 두지 않았다면 받지 못할 수 있어요.";
+    }, { message: room.hasPassword ? "+를 누르면 바로 초대돼요. 초대받은 친구는 비밀번호 없이 들어와요." : "+를 누르면 바로 초대돼요." });
+  }
+
+  /**
+   * An invite arrived. Shows a popup when the player is free in the lobby; returns false when they
+   * are busy in a match or another room, so the host's game can tell them.
+   */
+  private receiveInvite(invite: RoomInvite) {
+    if (!this.scene.isActive() || this.inWaitingRoom || this.onlineRoom) return false;
+    void (async () => {
+      // Only friends may invite: the sender must be on my friend list.
+      try {
+        const friends = await getFriends();
+        if (!friends.some((friend) => friend.friend_id === invite.fromUserId)) return;
+      } catch {
+        return;
+      }
+      playSoundEffect("ui");
+      const details = [
+        invite.settings ? this.describeRoomSettings(invite.settings) : "",
+        invite.hasPassword ? "🔒 비밀번호 방이지만 초대로 바로 들어가요" : "",
+      ].filter(Boolean).join("\n");
+      const accept = await gameConfirm(
+        `${invite.fromAvatar} ${invite.fromName}님이 '${invite.title}' 방에 초대했어요!${details ? `\n${details}` : ""}`,
+        { title: "방 초대", okLabel: "참가하기", cancelLabel: "거절" },
+      );
+      if (!accept || !this.scene.isActive() || this.inWaitingRoom || this.onlineRoom) return;
+      await this.acceptInvite(invite);
+    })();
+    return true;
+  }
+
+  private async acceptInvite(invite: RoomInvite) {
+    this.showOnline();
+    await this.connectOnlineDirectory();
+    if (!this.onlineDirectory) {
+      void gameAlert("온라인에 연결하지 못해 초대받은 방에 들어가지 못했어요.", "참가 실패");
+      return;
+    }
+    const listed = this.onlineDirectory.rooms.find((room) => room.code === invite.roomCode);
+    const listing: OnlineRoomListing = listed ?? {
+      code: invite.roomCode, title: invite.title, hasPassword: invite.hasPassword, playerCount: 1, settings: invite.settings,
+    };
+    await this.joinOnlineRoom(listing, invite.password);
   }
 
   private launchOnlineGame(room: OnlineRoom, info: OnlineStartInfo) {
