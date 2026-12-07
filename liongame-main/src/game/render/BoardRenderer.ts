@@ -37,7 +37,8 @@ export interface BoardRenderer {
   /** Burst effect where the lion swallowed a marble (board coordinates). */
   /** Small hit effects: bounce dust, marble clack sparks, hole sparkle with score pop, item pickup. */
   playImpact(impact: GameImpact): void;
-  playCapture(point: { x: number; y: number }, victimIndex: number, points: number): void;
+  /** `final`: the catch that ends the game, played as a big slow-motion close-up (about one second). */
+  playCapture(point: { x: number; y: number }, victimIndex: number, points: number, final?: boolean): void;
   /** Ghost of an obstacle about to be installed; `null` hides it. */
   showPlacement(point: { x: number; y: number } | null, valid: boolean): void;
   /** Converts a screen (canvas) point to board coordinates. */

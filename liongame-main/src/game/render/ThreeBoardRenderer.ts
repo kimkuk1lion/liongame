@@ -256,7 +256,8 @@ export class ThreeBoardRenderer implements BoardRenderer {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pickPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -MARBLE_R);
   private readonly onPrerender = () => this.draw();
-  private shatters: Array<{ born: number; shards: FlyingShard[]; material: THREE.MeshStandardMaterial }> = [];
+  /** `speed` < 1 plays the burst in slow motion. */
+  private shatters: Array<{ born: number; shards: FlyingShard[]; material: THREE.MeshStandardMaterial; speed: number }> = [];
   private lastDraw = 0;
   private destroyed = false;
 
@@ -985,13 +986,14 @@ export class ThreeBoardRenderer implements BoardRenderer {
     playImpactEffect(this.scene, this.effectAt(impact), impact, this.fxClock);
   }
 
-  playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
-    playCaptureEffect(this.scene, this.effectAt(point), victimIndex, points, false);
-    this.shatterMarble(point, victimIndex);
+  playCapture(point: { x: number; y: number }, victimIndex: number, points: number, final = false) {
+    playCaptureEffect(this.scene, this.effectAt(point), victimIndex, points, false, final);
+    // The game-deciding catch breaks the marble in slow motion.
+    this.shatterMarble(point, victimIndex, final ? 0.32 : 1);
   }
 
   /** The caught marble bursts into curved glass pieces of itself that spin, drop and fade. */
-  private shatterMarble(point: { x: number; y: number }, victimIndex: number) {
+  private shatterMarble(point: { x: number; y: number }, victimIndex: number, speed = 1) {
     // Keep at most two bursts alive so a multi-catch stays light on phones.
     while (this.shatters.length >= 2) this.removeShatter(this.shatters[0]);
     const view = this.marbles[victimIndex];
@@ -1015,7 +1017,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
       const spinAxis = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
       return { mesh, velocity, spinAxis, spinSpeed: 8 + Math.random() * 14 };
     });
-    this.shatters.push({ born: performance.now(), shards, material });
+    this.shatters.push({ born: performance.now(), shards, material, speed });
   }
 
   private removeShatter(shatter: { shards: FlyingShard[]; material: THREE.MeshStandardMaterial }) {
@@ -1025,10 +1027,11 @@ export class ThreeBoardRenderer implements BoardRenderer {
   }
 
   /** Moves the flying glass pieces: gravity, a small bounce on the floor, then fade out. */
-  private updateShatters(now: number, dt: number) {
+  private updateShatters(now: number, frameDt: number) {
     const life = 1100;
     [...this.shatters].forEach((shatter) => {
-      const age = now - shatter.born;
+      const age = (now - shatter.born) * shatter.speed;
+      const dt = frameDt * shatter.speed;
       if (age > life) {
         this.removeShatter(shatter);
         return;

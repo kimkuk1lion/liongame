@@ -469,10 +469,10 @@ export class PhaserBoardRenderer implements BoardRenderer {
     playImpactEffect(this.scene, fx, impact, this.fxClock);
   }
 
-  playCapture(point: { x: number; y: number }, victimIndex: number, points: number) {
+  playCapture(point: { x: number; y: number }, victimIndex: number, points: number, final = false) {
     const fx = this.scene.add.container(point.x, point.y);
     this.board.add(fx);
-    playCaptureEffect(this.scene, fx, victimIndex, points);
+    playCaptureEffect(this.scene, fx, victimIndex, points, true, final);
   }
 
   showPlacement(point: { x: number; y: number } | null, valid: boolean) {
@@ -584,7 +584,14 @@ export function playImpactEffect(scene: Scene, fx: Phaser.GameObjects.Container,
   scene.time.delayedCall(life, () => fx.destroy(true));
 }
 
-export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number, flatShards = true) {
+/** How much slower the game-deciding catch plays than a normal one. */
+const FINAL_CAPTURE_SLOW = 2.6;
+
+export function playCaptureEffect(
+  scene: Scene, fx: Phaser.GameObjects.Container, victimIndex: number, points: number, flatShards = true, final = false,
+) {
+  // The last catch plays the same burst in slow motion (longer tweens) with a closer camera.
+  const slow = final ? FINAL_CAPTURE_SLOW : 1;
   const color = PLAYER_COLORS[victimIndex % PLAYER_COLORS.length];
   const shade = PLAYER_COLOR_SHADES[victimIndex % PLAYER_COLOR_SHADES.length];
 
@@ -592,11 +599,11 @@ export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container
   const flash = scene.add.circle(0, 0, 30 * S, 0xffffff, 0.95);
   const ring = scene.add.circle(0, 0, 20 * S).setStrokeStyle(8 * S, PALETTE.sun, 1);
   fx.add([ring, flash]);
-  scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220, ease: "Quad.easeOut" });
-  scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, ease: "Cubic.easeOut" });
+  scene.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 220 * slow, ease: "Quad.easeOut" });
+  scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420 * slow, ease: "Cubic.easeOut" });
 
   // Glass shards in the victim's colour fly out, spin and fall away (the 3D board breaks the real marble instead, so fewer here).
-  const shardCount = flatShards ? 16 : 6;
+  const shardCount = (flatShards ? 16 : 6) + (final ? 6 : 0);
   for (let i = 0; i < shardCount; i += 1) {
     const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.5;
     const distance = (90 + Math.random() * 90) * S;
@@ -612,7 +619,7 @@ export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container
       rotation: shard.rotation + (Math.random() - 0.5) * 8,
       scale: 0.2,
       alpha: 0,
-      duration: 480 + Math.random() * 220,
+      duration: (480 + Math.random() * 220) * slow,
       ease: "Cubic.easeOut",
     });
   }
@@ -623,11 +630,33 @@ export function playCaptureEffect(scene: Scene, fx: Phaser.GameObjects.Container
     color: hex(PALETTE.sun), stroke: hex(PALETTE.ink), strokeThickness: 8,
   }).setOrigin(0.5).setScale(0.4);
   fx.add(label);
-  scene.tweens.add({ targets: label, scale: 1, duration: 160, ease: "Back.easeOut" });
-  scene.tweens.add({ targets: label, y: -70 * S, alpha: 0, delay: 380, duration: 420, ease: "Quad.easeIn" });
+  scene.tweens.add({ targets: label, scale: 1, duration: 160 * slow, ease: "Back.easeOut" });
+  scene.tweens.add({ targets: label, y: -70 * S, alpha: 0, delay: 380 * slow, duration: 420 * slow, ease: "Quad.easeIn" });
 
-  punchCamera(scene, fx);
-  scene.time.delayedCall(900, () => fx.destroy(true));
+  if (final) finalCloseUp(scene, fx);
+  else punchCamera(scene, fx);
+  scene.time.delayedCall(900 * slow, () => fx.destroy(true));
+}
+
+/**
+ * The game-deciding catch: a deep zoom right onto the break, held while the pieces drift in slow motion,
+ * then back to the normal view just before the result screen comes up (one second after the catch).
+ */
+function finalCloseUp(scene: Scene, fx: Phaser.GameObjects.Container) {
+  const camera = scene.cameras.main;
+  const world = fx.getWorldTransformMatrix();
+  const home = { x: camera.width / 2, y: camera.height / 2 };
+  const focus = { x: home.x + (world.tx - home.x) * 0.9, y: home.y + (world.ty - home.y) * 0.9 };
+  const key = "capture-camera-return";
+  (scene.data?.get(key) as Phaser.Time.TimerEvent | undefined)?.remove(false);
+  camera.pan(focus.x, focus.y, 180, "Quad.easeOut", true);
+  camera.zoomTo(2.1, 180, "Quad.easeOut", true);
+  camera.shake(420, 0.006, true);
+  const back = scene.time.delayedCall(720, () => {
+    camera.pan(home.x, home.y, 260, "Sine.easeInOut", true);
+    camera.zoomTo(1, 260, "Sine.easeInOut", true);
+  });
+  scene.data?.set(key, back);
 }
 
 /** Quick zoom toward the hit, a hard shake, then ease back to the normal view. */

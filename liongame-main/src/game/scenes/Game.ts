@@ -396,6 +396,24 @@ export class Game extends Scene {
 
     let previousState: "wait_move" | "moving" | "game_over" = "wait_move";
     let gameRecordSaved = false;
+    // The catch that decides the game plays as a slow close-up; the result screen comes up this long after it.
+    const FINAL_CATCH_REVEAL_MS = 1000;
+    let finalCatchAt: number | null = null;
+    let gameOverRevealed = false;
+    let lastAlive: boolean[] = [];
+    const playFinalCatch = (point: { x: number; y: number }, victimIndex: number) => {
+      if (finalCatchAt !== null) return;
+      finalCatchAt = this.time.now;
+      renderer.playCapture(point, victimIndex, SCORE_RULES.lionCapture, true);
+    };
+    const untilReveal = () => (finalCatchAt === null ? 0 : Math.max(0, finalCatchAt + FINAL_CATCH_REVEAL_MS - this.time.now));
+    const revealGameOver = () => {
+      gameOverRevealed = true;
+      if (previousState !== "game_over") return;
+      menuLayer.setVisible(false);
+      gameOverOverlay.setVisible(true).setAlpha(0).setY(90);
+      this.tweens.add({ targets: gameOverOverlay, alpha: 1, y: 0, duration: 360, ease: "Back.easeOut" });
+    };
     let runComputerTurn: ((turn: number) => void) | null = null;
     let resolvePlayerForfeit: () => void = () => {};
     let onlineDeparturePending = false;
@@ -465,8 +483,22 @@ export class Game extends Scene {
             }
           }
         }
-        if (args.state === "game_over" && previousState !== "game_over") buildGameOverRows(args);
+        if (args.state === "wait_move") {
+          finalCatchAt = null;
+          gameOverRevealed = false;
+        }
+        if (args.state === "game_over" && previousState !== "game_over") {
+          buildGameOverRows(args);
+          if (finalCatchAt === null && previousState === "moving" && !this.manuallyEnded) {
+            // A shared online state can end the game before this device played the catch itself: show it now.
+            const victim = args.marbles.findIndex((marble, index) => !marble.alive && lastAlive[index]);
+            if (victim >= 0) playFinalCatch({ x: args.marbles[victim].x, y: args.marbles[victim].y }, victim);
+          }
+          if (finalCatchAt === null) gameOverRevealed = true;
+          else this.time.delayedCall(untilReveal(), revealGameOver);
+        }
         previousState = args.state;
+        lastAlive = args.marbles.map((marble) => marble.alive);
 
         const isComputerTurn = this.computerPlayerIds.includes(args.turn);
         if (this.computerPlayerIds.length > 0 && isComputerTurn && args.state === "wait_move") {
@@ -541,7 +573,7 @@ export class Game extends Scene {
           else setChip(card, "", 0, 0);
         });
         gameOverSummary.setText(this.manuallyEnded ? "경기를 중간에 끝냈어요" : "마지막까지 남은 구슬이 승리!");
-        gameOverOverlay.setVisible(args.state === "game_over");
+        gameOverOverlay.setVisible(args.state === "game_over" && gameOverRevealed);
         if (args.state === "game_over") menuLayer.setVisible(false);
         refreshItemHud();
         resolvePlayerForfeit();
@@ -553,12 +585,19 @@ export class Game extends Scene {
         initialScores: this.initialScores,
         obstaclesEnabled: this.onlineRoom ? this.onlineObstaclesEnabled : this.tutorial ? false : loadObstaclesEnabled(),
         persistProgress: !this.onlineRoom && this.computerPlayerIds.length === 0,
-        onSoundEffect: playSoundEffect,
+        onSoundEffect: (effect) => {
+          // The end jingle waits for the result screen after a slow-motion final catch.
+          if (effect === "gameOver" && finalCatchAt !== null) this.time.delayedCall(untilReveal(), () => playSoundEffect(effect));
+          else playSoundEffect(effect);
+        },
         obstacleSeed: this.obstacleSeed,
         // Online players share the seed, so everyone gets the same order.
         turnOrder,
         onObstacleRotation: (obstacles) => renderer.updateObstacleRotations(obstacles),
-        onCapture: ({ x, y, victimId }) => renderer.playCapture({ x, y }, victimId, SCORE_RULES.lionCapture),
+        onCapture: ({ x, y, victimId, final }) => {
+          if (final) playFinalCatch({ x, y }, victimId);
+          else renderer.playCapture({ x, y }, victimId, SCORE_RULES.lionCapture);
+        },
         onImpact: (impact) => renderer.playImpact(impact),
       },
     );

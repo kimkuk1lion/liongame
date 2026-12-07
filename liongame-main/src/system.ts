@@ -70,7 +70,8 @@ export type SystemOptions = {
   turnOrder?: number[];
   onObstacleRotation?: (obstacles: readonly GameMap["obstacles"][number][]) => void;
   /** Called when the lion swallows a marble, with the victim's board position. */
-  onCapture?: (capture: { x: number; y: number; victimId: number; lionId: number }) => void;
+  /** `final` is true when this catch decides the game (one marble left). */
+  onCapture?: (capture: { x: number; y: number; victimId: number; lionId: number; final: boolean }) => void;
   /** Visual-only hit events (positions in board coordinates). */
   onImpact?: (impact: GameImpact) => void;
 };
@@ -488,7 +489,7 @@ export class System {
     victim.alive = false;
     lion.score += SCORE_RULES.lionCapture;
     this.onSoundEffect?.("capture");
-    this.onCapture?.({ x: victim.x, y: victim.y, victimId: victim.id, lionId: lion.id });
+    this.onCapture?.({ x: victim.x, y: victim.y, victimId: victim.id, lionId: lion.id, final: this.aliveMarbleCount <= 1 });
   }
 
   private collectItems(marble: Marble) {
