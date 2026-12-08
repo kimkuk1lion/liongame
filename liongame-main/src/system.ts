@@ -407,6 +407,17 @@ export class System {
     return true;
   }
 
+  /** Online turn time ran out: pass the turn on without a shot. */
+  skipTurn(expectedTurn: number) {
+    if (this.state !== "wait_move" || this.turn !== expectedTurn) return false;
+    // Counts as a turn step so peers drop states from before the skip.
+    this.shotCount += 1;
+    this.finishTurn();
+    this.saveProgress();
+    this.render();
+    return true;
+  }
+
   private nextTurn() {
     let position = Math.max(0, this.turnOrder.indexOf(this.turn));
     for (let checked = 0; checked < this.marbleCount; checked += 1) {

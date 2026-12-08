@@ -55,6 +55,10 @@ const RAIL_LEFT_X = 90;
 /** Item slot size: small enough (even when selected and scaled up) to stay left of the board frame. */
 const ITEM_SLOT = 128;
 const RAIL_RIGHT_X = GAME_WINDOW_WIDTH - 90;
+/** Online only: how long a player has to take their shot before the turn passes. */
+const ONLINE_TURN_LIMIT_MS = 20000;
+/** Extra wait before another device passes the turn of a player whose own device stopped responding. */
+const ONLINE_TURN_BACKUP_MS = 5000;
 const ITEM_ICONS: Record<GameItemType, IconKind> = {
   "stability-lens": "gear",
   "obstacle-kit": "plus",
@@ -1016,6 +1020,88 @@ export class Game extends Scene {
         },
       });
     };
+
+    // Online turn time limit: the player whose turn it is has ONLINE_TURN_LIMIT_MS to shoot, or the turn passes.
+    // Their own device passes it; if that device has gone quiet (closed tab, lost focus), the first connected
+    // player passes it a little later so the match never stalls.
+    if (this.onlineRoom) {
+      const room = this.onlineRoom;
+      const badge = this.add.container(RAIL_RIGHT_X, 920).setDepth(20);
+      const badgePanel = addPanel(this, 0, 0, ITEM_SLOT, ITEM_SLOT + 40, { fill: PALETTE.paper, radius: 34, depth: 10 });
+      const badgeLabel = addText(this, 0, -46, "남은 시간", { size: 22 });
+      const badgeValue = addText(this, 0, 14, "", { size: 66, display: true });
+      badge.add([badgePanel, badgeLabel, badgeValue]);
+      const timeoutToast = addText(this, CX, 960, "", {
+        size: TYPE.h2, display: true, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 14, shadow: true,
+      }).setDepth(150).setAlpha(0);
+      const showTimeoutToast = (label: string) => {
+        this.tweens.killTweensOf(timeoutToast);
+        timeoutToast.setText(label).setAlpha(1).setScale(0.7);
+        this.tweens.add({ targets: timeoutToast, scale: 1, duration: 260, ease: "Back.easeOut" });
+        this.tweens.add({ targets: timeoutToast, alpha: 0, delay: 1400, duration: 400 });
+      };
+      let turnKey = "";
+      let turnStartedAt = Date.now();
+      let lastWarnSecond = -1;
+      let timeoutShownFor = "";
+      const isFirstConnectedPlayer = () => {
+        const connectedIds = new Set(room.players.map((player) => player.playerId));
+        return this.onlinePlayerIds.find((playerId) => connectedIds.has(playerId)) === room.playerId;
+      };
+      const passTurn = (turn: number) => {
+        if (dragOrigin) {
+          dragOrigin = null;
+          lastPointer = null;
+          hideDrag();
+        }
+        armedItem = null;
+        cancelItemPlacement();
+        if (!system.skipTurn(turn)) return;
+        refreshItemHud();
+        void room.sendSnapshot(system.getOnlineSnapshot());
+      };
+      const tickTurnTimer = () => {
+        if (this.onlineRoom !== room) return;
+        const snapshot = system.getOnlineSnapshot();
+        const paused = introActive || onlineDeparturePending || snapshot.state !== "wait_move";
+        const key = paused ? "" : `${snapshot.turn}:${snapshot.shotCount ?? 0}`;
+        const now = Date.now();
+        if (key !== turnKey) {
+          turnKey = key;
+          turnStartedAt = now;
+          lastWarnSecond = -1;
+        }
+        badge.setVisible(snapshot.state !== "game_over");
+        if (paused) {
+          badge.setAlpha(0.55);
+          badgeValue.setText("-").setColor(hex(PALETTE.ink));
+          return;
+        }
+        const remainingMs = ONLINE_TURN_LIMIT_MS - (now - turnStartedAt);
+        const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
+        const urgent = seconds <= 5;
+        badge.setAlpha(1);
+        badgeValue.setText(String(seconds)).setColor(hex(urgent ? PALETTE.red : PALETTE.ink));
+        const mine = this.onlinePlayerIds[snapshot.turn] === room.playerId;
+        if (urgent && seconds > 0 && seconds !== lastWarnSecond) {
+          lastWarnSecond = seconds;
+          badge.setScale(1.15);
+          this.tweens.add({ targets: badge, scale: 1, duration: 300, ease: "Sine.easeOut" });
+          if (mine) playSoundEffect("ui");
+        }
+        if (remainingMs > 0) return;
+        if (timeoutShownFor !== key) {
+          timeoutShownFor = key;
+          showTimeoutToast(mine ? "시간 초과! 차례가 넘어가요" : `${this.playerName(snapshot.turn)} 시간 초과!`);
+        }
+        // A shot already on its way wins over the clock.
+        if (this.onlineLocalShotPending) return;
+        if (mine) passTurn(snapshot.turn);
+        else if (remainingMs <= -ONLINE_TURN_BACKUP_MS && isFirstConnectedPlayer()) passTurn(snapshot.turn);
+      };
+      this.events.on("update", tickTurnTimer);
+      this.events.once("shutdown", () => this.events.off("update", tickTurnTimer));
+    }
 
     // Step-by-step bubbles in the guided match; one-time lion/item tips in any match against the computer.
     if (!this.onlineRoom && (this.tutorial || this.computerPlayerIds.length > 0)) {
