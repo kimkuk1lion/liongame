@@ -240,7 +240,7 @@ export class TutorialCoach {
         return { kind: "circle", x: p.x, y: p.y, r: 95 };
       }, {
         title: "1. 구슬 쏘기",
-        body: "내 구슬을 꾹 누른 채로\n뒤로 당겨 보세요.\n당긴 반대쪽으로 날아가요!",
+        body: "내 구슬을 꾹 누른 채 뒤로 당겨 보세요.\n당긴 반대쪽으로 날아가요!\n필드에 아이템 상자가 있어요.\n구슬이 지나가면 아이템을 얻어요.",
         // Keep the path to the first hole visible.
         anchorY: 640,
       }, 0.55);
@@ -251,7 +251,7 @@ export class TutorialCoach {
       const { meter } = this.options;
       this.show("power", () => ({ kind: "rect", x: meter.x, y: meter.y, w: meter.w + 30, h: meter.h + 30 }), {
         title: "2. 세기와 흔들림",
-        body: "멀리 당길수록 세게 나가요.\n바늘이 가운데 초록색일 때 손을 떼면\n방향이 흔들리지 않고 똑바로 가요!",
+        body: "멀리 당길수록 세게 나가요.\n바늘이 가운데 초록색일 때 손을 떼면\n똑바로 날아가요!",
       }, 0.3);
       this.pulseMeter = true;
       return;
@@ -264,8 +264,8 @@ export class TutorialCoach {
       }, {
         title: this.holeScoredEarly ? "첫 구멍 성공!" : "3. 구멍 넣기",
         body: this.holeScoredEarly
-          ? `구멍에 들어가면 ${SCORE_RULES.holeEntry}점! 반짝이는 다음 구멍도\n번호 순서대로 넣어 보세요.\n마지막 구멍까지 지나면 사자가 돼요!`
-          : `반짝이는 구멍이 다음 목표예요.\n번호 순서대로 넣을 때마다 ${SCORE_RULES.holeEntry}점,\n마지막 구멍까지 지나면 사자가 돼요!`,
+          ? `구멍마다 ${SCORE_RULES.holeEntry}점! 반짝이는 다음 구멍도 넣어 보세요.\n구멍 ${args.holes.length}개를 다 지나면 사자가 돼요!`
+          : `반짝이는 구멍을 번호 순서대로 넣으면 ${SCORE_RULES.holeEntry}점!\n구멍 ${args.holes.length}개를 다 지나면 사자가 돼요!`,
       }, 0.5);
       return;
     }

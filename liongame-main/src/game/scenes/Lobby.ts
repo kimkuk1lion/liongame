@@ -1,7 +1,7 @@
 import { Scene } from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH, GAME_WINDOW_HEIGHT, GAME_WINDOW_WIDTH } from "../../constants";
 import { clearSavedProgress, hasSavedProgress } from "../../system";
-import { GAME_MAPS } from "../maps";
+import { SELECTABLE_MAPS, TUTORIAL_MAP_INDEX } from "../maps";
 import type { AiDifficulty } from "../ai";
 import {
   isOnlineConfigured,
@@ -112,7 +112,7 @@ export class Lobby extends Scene {
   create() {
     // Any match that brought us back here has already left its room.
     this.onlineRoom = null;
-    this.selectedMap = loadMapSelection(GAME_MAPS.length);
+    this.selectedMap = loadMapSelection(SELECTABLE_MAPS.length);
     this.obstaclesEnabled = loadObstaclesEnabled();
     this.soundSettings = loadSoundSettings();
     this.marbleAppearance = loadMarbleAppearance();
@@ -288,7 +288,7 @@ export class Lobby extends Scene {
       });
     }
 
-    const map = GAME_MAPS[this.selectedMap];
+    const map = SELECTABLE_MAPS[this.selectedMap];
     this.button(CX, blockBottom + 150, 860, 130, `맵 · ${map.name}  ·  ${this.obstaclesEnabled ? "방해물 있음" : "방해물 없음"}`, () => this.showMap(() => this.showStart()), {
       tone: "gold", icon: "map", iconSize: 54, size: TYPE.label,
     });
@@ -335,7 +335,7 @@ export class Lobby extends Scene {
     warning.fillStyle(PALETTE.red, 1).fillCircle(CX, 630, 70).lineStyle(5, PALETTE.ink, 0.92).strokeCircle(CX, 630, 70);
     this.text(CX, 626, "!", { size: TYPE.h1, color: PALETTE.white });
     this.text(CX, 770, "저장된 경기가 지워져요", { size: TYPE.h2 });
-    this.text(CX, 850, `${this.playerCount}명 · ${GAME_MAPS[this.selectedMap].name} 맵으로 처음부터 시작합니다.`, {
+    this.text(CX, 850, `${this.playerCount}명 · ${SELECTABLE_MAPS[this.selectedMap].name} 맵으로 처음부터 시작합니다.`, {
       size: TYPE.body, bold: false, color: PALETTE.inkSoft, wrap: 820,
     });
     this.button(CX, 1240, 860, 170, "지우고 새 게임", () => {
@@ -354,7 +354,7 @@ export class Lobby extends Scene {
   private showMap(back: () => void = () => this.showMenu()) {
     this.clearView();
     this.addHeader("맵 선택", back);
-    GAME_MAPS.forEach((map, index) => {
+    SELECTABLE_MAPS.forEach((map, index) => {
       const y = 400 + index * 330;
       const selected = index === this.selectedMap;
       const card = this.panel(CX, y, CONTENT_WIDTH, 300, {
@@ -400,7 +400,7 @@ export class Lobby extends Scene {
   }
 
   /** Mini top-down view of a board: background, holes in order, base obstacles. */
-  private drawMapPreview(map: (typeof GAME_MAPS)[number], x: number, y: number, width: number, height: number) {
+  private drawMapPreview(map: (typeof SELECTABLE_MAPS)[number], x: number, y: number, width: number, height: number) {
     const scale = Math.min(width / GAME_WIDTH, height / GAME_HEIGHT) * 1.0;
     // Board is portrait; render it rotated a quarter turn so it fills the landscape slot.
     const boardW = GAME_HEIGHT * scale;
@@ -1308,7 +1308,7 @@ export class Lobby extends Scene {
         </label>
         <span class="lg-label" id="room-map-label">맵</span>
         <div class="lg-seg" role="radiogroup" aria-labelledby="room-map-label">
-          ${GAME_MAPS.map((map, index) => `
+          ${SELECTABLE_MAPS.map((map, index) => `
           <label class="lg-seg-item">
             <input type="radio" name="room-map" value="${index}"${index === this.selectedMap ? " checked" : ""}>
             <span>${map.name}</span>
@@ -1354,7 +1354,7 @@ export class Lobby extends Scene {
       const title = titleInput.value.trim();
       const password = passwordEnabled.checked ? passwordInput.value.trim() : "";
       const checkedMap = panel.querySelector<HTMLInputElement>('input[name="room-map"]:checked');
-      const mapIndex = Math.max(0, Math.min(GAME_MAPS.length - 1, Number(checkedMap?.value ?? this.selectedMap) || 0));
+      const mapIndex = Math.max(0, Math.min(SELECTABLE_MAPS.length - 1, Number(checkedMap?.value ?? this.selectedMap) || 0));
       const obstaclesEnabled = panel.querySelector<HTMLInputElement>("#room-obstacles")!.checked;
       if (title.length < 2 || title.length > 24) {
         message.textContent = "방 제목은 2~24자로 입력해 주세요.";
@@ -1429,14 +1429,14 @@ export class Lobby extends Scene {
   /** Room settings from the listing, clamped to known maps; old rooms fall back to this device's choice. */
   private resolveRoomSettings(settings: OnlineRoomSettings | undefined): OnlineRoomSettings {
     if (!settings) return { mapIndex: this.selectedMap, obstaclesEnabled: this.obstaclesEnabled };
-    const mapIndex = settings.mapIndex >= 0 && settings.mapIndex < GAME_MAPS.length ? settings.mapIndex : 0;
+    const mapIndex = settings.mapIndex >= 0 && settings.mapIndex < SELECTABLE_MAPS.length ? settings.mapIndex : 0;
     return { mapIndex, obstaclesEnabled: settings.obstaclesEnabled };
   }
 
   private describeRoomSettings(settings: OnlineRoomSettings | undefined) {
     if (!settings) return "맵 정보 없음";
     const { mapIndex, obstaclesEnabled } = this.resolveRoomSettings(settings);
-    return `${GAME_MAPS[mapIndex].name} 맵 · ${obstaclesEnabled ? "방해물 있음" : "방해물 없음"}`;
+    return `${SELECTABLE_MAPS[mapIndex].name} 맵 · ${obstaclesEnabled ? "방해물 있음" : "방해물 없음"}`;
   }
 
   private async getCurrentPlayerProfile(): Promise<PlayerProfile> {
@@ -1649,7 +1649,7 @@ export class Lobby extends Scene {
     if (
       info.playerIds.length < 2 || info.playerIds.length > 4 ||
       !info.playerIds.includes(room.playerId) ||
-      !Number.isInteger(info.mapIndex) || info.mapIndex < 0 || info.mapIndex >= GAME_MAPS.length
+      !Number.isInteger(info.mapIndex) || info.mapIndex < 0 || info.mapIndex >= SELECTABLE_MAPS.length
     ) return;
     this.scene.start("Game", {
       initialMapIndex: info.mapIndex,
@@ -1663,10 +1663,10 @@ export class Lobby extends Scene {
     });
   }
 
-  /** Guided first match: me against one easy computer on the first map, no extra obstacles. */
+  /** Guided first match: me against one easy computer on the small 3-hole practice map, no extra obstacles. */
   private startTutorial() {
     this.scene.start("Game", {
-      initialMapIndex: 0,
+      initialMapIndex: TUTORIAL_MAP_INDEX,
       initialPlayerCount: 2,
       marbleAppearances: this.getPlayerMarbleAppearances(2),
       computerPlayerIds: [1],

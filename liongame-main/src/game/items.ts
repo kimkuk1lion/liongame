@@ -37,6 +37,12 @@ const baseSpawns: GameItemSpawn[][] = [
     { id: "canyon-phase-shot", type: "phase-shot", x: 330, y: 350 },
     { id: "canyon-magnet", type: "magnet", x: 450, y: 560 },
   ],
+  [
+    { id: "practice-lens", type: "stability-lens", x: 160, y: 830 },
+    { id: "practice-obstacle-kit", type: "obstacle-kit", x: 520, y: 620 },
+    { id: "practice-phase-shot", type: "phase-shot", x: 150, y: 640 },
+    { id: "practice-magnet", type: "magnet", x: 500, y: 960 },
+  ],
 ];
 
 const scaleX = GAME_WIDTH / 618;

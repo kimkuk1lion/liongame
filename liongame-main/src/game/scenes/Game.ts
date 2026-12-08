@@ -761,7 +761,8 @@ export class Game extends Scene {
         system.stop();
         if (this.computerPlayerIds.length === 0) clearSavedProgress();
         this.scene.restart({
-          initialMapIndex: this.initialMapIndex,
+          // After the practice match, the next one is a normal game on the first real map.
+          initialMapIndex: this.tutorial ? 0 : this.initialMapIndex,
           initialPlayerCount: this.initialPlayerCount,
           initialScores: scores,
           computerPlayerIds: this.computerPlayerIds,

@@ -99,6 +99,21 @@ const BASE_GAME_MAPS: GameMap[] = [
       { id: "canyon-9", x: 430, y: 300, width: 18, height: 64 },
     ],
   },
+  // Practice map for the guided first match only (never listed in map selection):
+  // three holes close to the start, so the whole loop (shoot → holes → lion) is quick.
+  {
+    name: "연습장",
+    backgroundColor: 0x596d59,
+    obstacleColor: 0x66784f,
+    obstacleHighlight: 0xc0c792,
+    obstacleMaterial: "moss",
+    holes: [
+      { id: 0, x: 300, y: 950 },
+      { id: 1, x: 470, y: 770 },
+      { id: 2, x: 300, y: 590 },
+    ],
+    obstacles: [],
+  },
 ];
 const scaleX = GAME_WIDTH / 618;
 const scaleY = GAME_HEIGHT / 1339;
@@ -114,3 +129,8 @@ export const GAME_MAPS: GameMap[] = BASE_GAME_MAPS.map((map) => ({
     height: obstacle.height * scaleY,
   })),
 }));
+
+/** Index of the tutorial-only practice map in GAME_MAPS. */
+export const TUTORIAL_MAP_INDEX = 3;
+/** Maps players can pick in the lobby and online rooms (the practice map is excluded). */
+export const SELECTABLE_MAPS = GAME_MAPS.slice(0, TUTORIAL_MAP_INDEX);
