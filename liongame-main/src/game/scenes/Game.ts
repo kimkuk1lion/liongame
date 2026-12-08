@@ -96,7 +96,7 @@ export class Game extends Scene {
   private requestDevLion: (() => void) | null = null;
   private devAimRKey?: Phaser.Input.Keyboard.Key;
   private devAimHoldStartedAt: number | null = null;
-  /** Admin toggle (hold W+R for 3s): shots go exactly where aimed, no random spread cone. */
+  /** Admin toggle (hold W+R for 3s): shots go exactly where aimed, no random spread cone. Resets when the game ends. */
   private devNoSpread = false;
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
@@ -144,6 +144,7 @@ export class Game extends Scene {
     this.devLionHoldStartedAt = null;
     this.requestDevLion = null;
     this.devAimHoldStartedAt = null;
+    this.devNoSpread = false;
   }
 
   update(time: number) {
@@ -521,6 +522,7 @@ export class Game extends Scene {
           gameOverRevealed = false;
         }
         if (args.state === "game_over" && previousState !== "game_over") {
+          this.devNoSpread = false; // W+R aim toggle lasts one game only
           buildGameOverRows(args);
           if (finalCatchAt === null && previousState === "moving" && !this.manuallyEnded) {
             // A shared online state can end the game before this device played the catch itself: show it now.
