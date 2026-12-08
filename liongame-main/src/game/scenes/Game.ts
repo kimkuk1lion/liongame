@@ -94,6 +94,10 @@ export class Game extends Scene {
   private devLionEKey?: Phaser.Input.Keyboard.Key;
   private devLionHoldStartedAt: number | null = null;
   private requestDevLion: (() => void) | null = null;
+  private devAimRKey?: Phaser.Input.Keyboard.Key;
+  private devAimHoldStartedAt: number | null = null;
+  /** Admin toggle (hold W+R for 3s): shots go exactly where aimed, no random spread cone. */
+  private devNoSpread = false;
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
   private onlinePlayerProfiles: PlayerProfile[] = [];
@@ -139,10 +143,12 @@ export class Game extends Scene {
     this.requestEndGame = null;
     this.devLionHoldStartedAt = null;
     this.requestDevLion = null;
+    this.devAimHoldStartedAt = null;
   }
 
   update(time: number) {
     this.updateDevLionShortcut(time);
+    this.updateDevAimShortcut(time);
     if (!this.devEndQKey || !this.devEndWKey || !this.requestEndGame || this.manuallyEnded) {
       return;
     }
@@ -171,6 +177,28 @@ export class Game extends Scene {
       }
     } else {
       this.devLionHoldStartedAt = null;
+    }
+  }
+
+  /** Admin shortcut: hold W+R for 3 seconds to toggle the aim spread (random direction range) off/on. */
+  private updateDevAimShortcut(time: number) {
+    if (!this.devAimRKey || !this.devEndWKey) return;
+    if (this.devEndWKey.isDown && this.devAimRKey.isDown) {
+      if (this.devAimHoldStartedAt === null) {
+        this.devAimHoldStartedAt = time;
+      } else if (time - this.devAimHoldStartedAt >= 3000) {
+        this.devAimHoldStartedAt = Number.POSITIVE_INFINITY; // fire once per hold
+        this.devNoSpread = !this.devNoSpread;
+        const notice = this.add
+          .text(GAME_WINDOW_WIDTH / 2, 40, this.devNoSpread ? "개발자: 조준 범위 끔 (정확히 발사)" : "개발자: 조준 범위 켬", {
+            fontFamily: "sans-serif", fontSize: "28px", color: "#ffffff", backgroundColor: "#000000aa", padding: { x: 14, y: 8 },
+          })
+          .setOrigin(0.5, 0)
+          .setDepth(10000);
+        this.tweens.add({ targets: notice, alpha: 0, delay: 1500, duration: 500, onComplete: () => notice.destroy() });
+      }
+    } else {
+      this.devAimHoldStartedAt = null;
     }
   }
 
@@ -206,6 +234,7 @@ export class Game extends Scene {
     this.devEndQKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     this.devEndWKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.W);
     this.devLionEKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+    this.devAimRKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.R);
     const soundSettings = loadSoundSettings();
     startBackgroundMusic("game");
     const boardX = (GAME_WINDOW_WIDTH - GAME_WIDTH) / 2;
@@ -865,7 +894,7 @@ export class Game extends Scene {
       const phase = ((now - dragStartedAt) / timingCycleMs) * Math.PI * 2 - Math.PI / 2;
       const position = Math.sin(phase);
       const error = forcedSpread === undefined
-        ? Math.abs(position)
+        ? (this.devNoSpread ? 0 : Math.abs(position))
         : Math.max(0, Math.min(1, (forcedSpread - (2 * Math.PI) / 180) / maxSpreadRadians));
       timingNeedle.setX((forcedSpread === undefined ? position : error) * meterHalf);
       const quality: AimQuality = error < accurateTimingThreshold ? "good" : error < moderateTimingThreshold ? "ok" : "bad";
@@ -875,7 +904,7 @@ export class Game extends Scene {
       return {
         error,
         quality,
-        spread: forcedSpread ?? (2 * Math.PI) / 180 + error * maxSpreadRadians,
+        spread: forcedSpread ?? (this.devNoSpread ? 0 : (2 * Math.PI) / 180 + error * maxSpreadRadians),
       };
     };
 
