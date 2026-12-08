@@ -96,7 +96,7 @@ export class Game extends Scene {
   private requestDevLion: (() => void) | null = null;
   private devAimRKey?: Phaser.Input.Keyboard.Key;
   private devAimHoldStartedAt: number | null = null;
-  /** Admin toggle (hold W+R for 3s): shots go exactly where aimed, no random spread cone. Resets when the game ends. */
+  /** Admin toggle (press W+R): shots go exactly where aimed, no random spread cone. Resets when the game ends. */
   private devNoSpread = false;
   private onlineRoom: OnlineRoom | null = null;
   private onlinePlayerIds: string[] = [];
@@ -181,14 +181,12 @@ export class Game extends Scene {
     }
   }
 
-  /** Admin shortcut: hold W+R for 3 seconds to toggle the aim spread (random direction range) off/on. */
+  /** Admin shortcut: press W+R to toggle the aim spread (random direction range) off/on. */
   private updateDevAimShortcut(time: number) {
     if (!this.devAimRKey || !this.devEndWKey) return;
     if (this.devEndWKey.isDown && this.devAimRKey.isDown) {
       if (this.devAimHoldStartedAt === null) {
-        this.devAimHoldStartedAt = time;
-      } else if (time - this.devAimHoldStartedAt >= 3000) {
-        this.devAimHoldStartedAt = Number.POSITIVE_INFINITY; // fire once per hold
+        this.devAimHoldStartedAt = time; // fire once per press, right away
         this.devNoSpread = !this.devNoSpread;
         const notice = this.add
           .text(GAME_WINDOW_WIDTH / 2, 40, this.devNoSpread ? "개발자: 조준 범위 끔 (정확히 발사)" : "개발자: 조준 범위 켬", {
