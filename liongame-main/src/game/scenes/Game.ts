@@ -147,13 +147,13 @@ export class Game extends Scene {
     this.updateDevAimShortcut(time);
   }
 
-  /** Admin shortcut: hold W+E for 3 seconds to make player 1 the lion on the top hole. */
+  /** Admin shortcut: hold W+E for 1.5 seconds to make player 1 the lion on the top hole. */
   private updateDevLionShortcut(time: number) {
     if (!this.devLionEKey || !this.devEndWKey || !this.requestDevLion) return;
     if (this.devEndWKey.isDown && this.devLionEKey.isDown) {
       if (this.devLionHoldStartedAt === null) {
         this.devLionHoldStartedAt = time;
-      } else if (time - this.devLionHoldStartedAt >= 3000) {
+      } else if (time - this.devLionHoldStartedAt >= 1500) {
         this.devLionHoldStartedAt = Number.POSITIVE_INFINITY; // fire once per hold
         this.requestDevLion();
       }
