@@ -87,10 +87,7 @@ export class Game extends Scene {
   private initialScores: number[] | undefined;
   private obstacleSeed: number | undefined;
   private manuallyEnded = false;
-  private devEndQKey?: Phaser.Input.Keyboard.Key;
   private devEndWKey?: Phaser.Input.Keyboard.Key;
-  private devEndHoldStartedAt: number | null = null;
-  private requestEndGame: (() => void) | null = null;
   private devLionEKey?: Phaser.Input.Keyboard.Key;
   private devLionHoldStartedAt: number | null = null;
   private requestDevLion: (() => void) | null = null;
@@ -139,8 +136,6 @@ export class Game extends Scene {
     this.aiTurnScheduled = null;
     this.tutorial = data.tutorial === true && !this.onlineRoom;
     this.manuallyEnded = false;
-    this.devEndHoldStartedAt = null;
-    this.requestEndGame = null;
     this.devLionHoldStartedAt = null;
     this.requestDevLion = null;
     this.devAimHoldStartedAt = null;
@@ -150,20 +145,6 @@ export class Game extends Scene {
   update(time: number) {
     this.updateDevLionShortcut(time);
     this.updateDevAimShortcut(time);
-    if (!this.devEndQKey || !this.devEndWKey || !this.requestEndGame || this.manuallyEnded) {
-      return;
-    }
-
-    if (this.devEndQKey.isDown && this.devEndWKey.isDown) {
-      if (this.devEndHoldStartedAt === null) {
-        this.devEndHoldStartedAt = time;
-      } else if (time - this.devEndHoldStartedAt >= 3000) {
-        this.manuallyEnded = true;
-        this.requestEndGame();
-      }
-    } else {
-      this.devEndHoldStartedAt = null;
-    }
   }
 
   /** Admin shortcut: hold W+E for 3 seconds to make player 1 the lion on the top hole. */
@@ -230,7 +211,6 @@ export class Game extends Scene {
   }
 
   create() {
-    this.devEndQKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     this.devEndWKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.W);
     this.devLionEKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     this.devAimRKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.R);
@@ -752,11 +732,6 @@ export class Game extends Scene {
       };
       room.onPlayersChanged(handlePlayerRosterChange);
     }
-    this.requestEndGame = () => {
-      if (this.onlineRoom && !this.onlineRoom.isHost) return;
-      system.endGame();
-      if (this.onlineRoom) void this.onlineRoom.sendSnapshot(system.getOnlineSnapshot());
-    };
     this.requestDevLion = () => {
       if (this.onlineRoom && !this.onlineRoom.isHost) return;
       if (!system.debugMakeLion(0)) return;
