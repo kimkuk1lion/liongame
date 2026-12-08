@@ -73,6 +73,8 @@ export function openGameGuide(scene: Phaser.Scene) {
   let pageLayer: Phaser.GameObjects.Container | null = null;
   let tick: ((time: number) => void) | null = null;
   const failedKeys = new Set<string>();
+  /** Pages whose video could not load or play; they fall back to the frame slideshow. */
+  const videoFailed = new Set<string>();
 
   const close = () => {
     if (destroyed) return;
@@ -154,17 +156,48 @@ export function openGameGuide(scene: Phaser.Scene) {
       }
       const into = elapsed % step;
       over.setAlpha(into > GUIDE_HOLD_MS ? (into - GUIDE_HOLD_MS) / GUIDE_FADE_MS : 0);
-      if (ring && page.highlight) {
-        const { x, y, w, h } = page.highlight;
-        const pulse = 0.5 + 0.5 * Math.sin(time / 180);
-        const grow = 8 * pulse;
-        ring.clear().lineStyle(8, PALETTE.sun, 0.55 + 0.45 * pulse)
-          .strokeRoundedRect(mediaLeft + x - w / 2 - grow, mediaTop + y - h / 2 - grow, w + grow * 2, h + grow * 2, 26);
-      }
+      if (ring) drawHighlight(ring, page, time);
     };
   };
 
-  const renderMedia = (target: Phaser.GameObjects.Container, page: GuidePage, loading: boolean) => {
+  /** Looping gameplay video (muted, inline). Any load/play problem switches the page to the frame slideshow. */
+  const buildVideo = (target: Phaser.GameObjects.Container, page: GuidePage) => {
+    const video = scene.add.video(mediaLeft + MEDIA_W / 2, mediaTop + MEDIA_H / 2);
+    target.add(video);
+    const ring = page.highlight ? scene.add.graphics() : null;
+    if (ring) target.add(ring);
+    let playing = false;
+    const fail = () => {
+      if (destroyed || playing || videoFailed.has(page.media)) return;
+      videoFailed.add(page.media);
+      if (GUIDE_PAGES[pageIndex] === page) go(pageIndex);
+    };
+    video.on("created", () => video.setDisplaySize(MEDIA_W, MEDIA_H));
+    video.on("playing", () => { playing = true; });
+    video.once("error", fail);
+    video.once("unsupported", fail);
+    video.once("locked", fail);
+    video.loadURL(`assets/guide/${page.media}.mp4`, true);
+    video.play(true);
+    // Some browsers neither play nor report an error; don't leave an empty box.
+    const watchdog = scene.time.delayedCall(5000, fail);
+    video.once("destroy", () => watchdog.remove());
+    return (time: number) => {
+      if (video.width > 0 && video.displayWidth !== MEDIA_W) video.setDisplaySize(MEDIA_W, MEDIA_H);
+      if (ring) drawHighlight(ring, page, time);
+    };
+  };
+
+  const drawHighlight = (ring: Phaser.GameObjects.Graphics, page: GuidePage, time: number) => {
+    if (!page.highlight) return;
+    const { x, y, w, h } = page.highlight;
+    const pulse = 0.5 + 0.5 * Math.sin(time / 180);
+    const grow = 8 * pulse;
+    ring.clear().lineStyle(8, PALETTE.sun, 0.55 + 0.45 * pulse)
+      .strokeRoundedRect(mediaLeft + x - w / 2 - grow, mediaTop + y - h / 2 - grow, w + grow * 2, h + grow * 2, 26);
+  };
+
+  const renderMedia = (target: Phaser.GameObjects.Container, page: GuidePage) => {
     const frame = scene.add.graphics();
     frame.fillStyle(PALETTE.creamShade, 1).fillRoundedRect(mediaLeft - 6, mediaTop - 6, MEDIA_W + 12, MEDIA_H + 12, 34);
     target.add(frame);
@@ -177,20 +210,56 @@ export function openGameGuide(scene: Phaser.Scene) {
     const border = scene.add.graphics();
     border.lineStyle(6, PALETTE.ink, 0.92).strokeRoundedRect(mediaLeft, mediaTop, MEDIA_W, MEDIA_H, 30);
     target.add(border);
-    return pageReady(page) ? buildClip(media, page) : buildDemo(media, loading);
+    if (!videoFailed.has(page.media)) return buildVideo(media, page);
+    if (pageReady(page)) return buildClip(media, page);
+    loadFrames(page);
+    return buildDemo(media, loadingMedia.has(page.media));
   };
 
-  let loading = false;
+  /* ------------------------------------------- fallback frame loading */
+  const loadingMedia = new Set<string>();
+  const loadFrames = (page: GuidePage) => {
+    if (loadingMedia.has(page.media)) return;
+    const missing = Array.from({ length: GUIDE_FRAME_COUNT }, (_, i) => ({ key: guideFrameKey(page.media, i), url: `assets/guide/${page.media}-${i}.webp` }))
+      .filter(({ key }) => !scene.textures.exists(key) && !failedKeys.has(key));
+    if (missing.length === 0) return;
+    loadingMedia.add(page.media);
+    const previousPath = scene.load.path;
+    scene.load.setPath("");
+    missing.forEach(({ key, url }) => scene.load.image(key, url));
+    scene.load.setPath(previousPath);
+    scene.load.once("complete", onLoaded);
+    scene.load.start();
+  };
+  const onLoadError = (file: Phaser.Loader.File) => { failedKeys.add(file.key); };
+  const onLoaded = () => {
+    loadingMedia.clear();
+    // Only redraw when the page on screen is waiting for frames (don't restart a playing video).
+    if (!destroyed && videoFailed.has(GUIDE_PAGES[pageIndex].media)) go(pageIndex);
+  };
+  scene.load.on("loaderror", onLoadError);
+
+  // Nav buttons live for the whole overlay so fast repeated taps always land on a live button.
+  const navY = panelTop + panelHeight - 150;
+  const prevButton = addButton(scene, centerX - 222, navY, 360, 140, "◀ 이전", () => onLeft(), {
+    tone: "neutral", size: TYPE.title, sound: () => playSoundEffect("ui"),
+  });
+  const nextButton = addButton(scene, centerX + 196, navY, 412, 140, "다음 ▶", () => {
+    if (pageIndex === GUIDE_PAGES.length - 1) close(); else go(pageIndex + 1);
+  }, { tone: "primary", size: TYPE.title, sound: () => playSoundEffect("ui") });
+  layer.add([prevButton, nextButton]);
+
   const go = (next: number) => {
     if (destroyed) return;
     pageIndex = Phaser.Math.Clamp(next, 0, GUIDE_PAGES.length - 1);
     pageLayer?.destroy(true);
     pageLayer = scene.add.container(0, 0);
-    layer.add(pageLayer);
+    // Page content sits under the persistent nav buttons.
+    layer.addAt(pageLayer, layer.getIndex(prevButton));
     const page = GUIDE_PAGES[pageIndex];
     const isLast = pageIndex === GUIDE_PAGES.length - 1;
 
-    tick = renderMedia(pageLayer, page, loading);
+    tick = renderMedia(pageLayer, page);
     tick(scene.time.now);
 
     const headY = mediaTop + MEDIA_H + 92;
@@ -230,13 +299,8 @@ export function openGameGuide(scene: Phaser.Scene) {
       size: TYPE.small, color: PALETTE.inkSoft, originX: 1,
     }));
 
-    const navY = panelTop + panelHeight - 150;
-    pageLayer.add(addButton(scene, centerX - 222, navY, 360, 140, "◀ 이전", () => go(pageIndex - 1), {
-      tone: "neutral", size: TYPE.title, disabled: pageIndex === 0, sound: () => playSoundEffect("ui"),
-    }));
-    pageLayer.add(addButton(scene, centerX + 196, navY, 412, 140, isLast ? "알겠어요!" : "다음 ▶", isLast ? close : () => go(pageIndex + 1), {
-      tone: isLast ? "go" : "primary", size: TYPE.title, sound: () => playSoundEffect("ui"),
-    }));
+    prevButton.setEnabled(pageIndex > 0);
+    nextButton.setTone(isLast ? "go" : "primary").setText(isLast ? "알겠어요!" : "다음 ▶");
   };
 
   /* ------------------------------------------------------------- input */
@@ -258,25 +322,6 @@ export function openGameGuide(scene: Phaser.Scene) {
     if (dx < 0) onRight(); else onLeft();
   };
   scene.input.on("pointerup", onPointerUp);
-
-  /* -------------------------------------------- lazy frame loading */
-  const missing = GUIDE_PAGES.flatMap((page) => Array.from({ length: GUIDE_FRAME_COUNT }, (_, i) => ({ key: guideFrameKey(page.media, i), url: `assets/guide/${page.media}-${i}.webp` })))
-    .filter(({ key }) => !scene.textures.exists(key));
-  const onLoadError = (file: Phaser.Loader.File) => { failedKeys.add(file.key); };
-  const onLoaded = () => {
-    loading = false;
-    if (!destroyed) go(pageIndex);
-  };
-  if (missing.length > 0) {
-    loading = true;
-    const previousPath = scene.load.path;
-    scene.load.setPath("");
-    missing.forEach(({ key, url }) => scene.load.image(key, url));
-    scene.load.setPath(previousPath);
-    scene.load.on("loaderror", onLoadError);
-    scene.load.once("complete", onLoaded);
-    scene.load.start();
-  }
 
   layer.once("destroy", () => {
     destroyed = true;
