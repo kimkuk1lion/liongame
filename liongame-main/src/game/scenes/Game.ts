@@ -56,7 +56,7 @@ const RAIL_LEFT_X = 90;
 const ITEM_SLOT = 128;
 const RAIL_RIGHT_X = GAME_WINDOW_WIDTH - 90;
 /** Online only: how long a player has to take their shot before the turn passes. */
-const ONLINE_TURN_LIMIT_MS = 20000;
+const ONLINE_TURN_LIMIT_MS = 15000;
 /** Extra wait before another device passes the turn of a player whose own device stopped responding. */
 const ONLINE_TURN_BACKUP_MS = 5000;
 const ITEM_ICONS: Record<GameItemType, IconKind> = {
