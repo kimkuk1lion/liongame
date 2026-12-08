@@ -99,7 +99,16 @@ export async function loadAccountUploads(): Promise<Record<UploadKind, string | 
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) return result;
     const userId = data.user.id;
-    await Promise.all((Object.keys(UPLOAD_OBJECTS) as UploadKind[]).map(async (kind) => {
+    // A picture deleted on another device must not come back from this device's cache.
+    const { data: files, error: listError } = await supabase.storage.from(BUCKET).list(userId);
+    if (!listError && files) {
+      (Object.keys(UPLOAD_OBJECTS) as UploadKind[]).forEach((kind) => {
+        if (files.some((file) => file.name === UPLOAD_OBJECTS[kind])) return;
+        saveUploadedImage(kind, null);
+        result[kind] = null;
+      });
+    }
+    await Promise.all((Object.keys(UPLOAD_OBJECTS) as UploadKind[]).filter((kind) => result[kind] !== null || listError).map(async (kind) => {
       const { data: image, error: downloadError } = await supabase!.storage.from(BUCKET).download(`${userId}/${UPLOAD_OBJECTS[kind]}`);
       if (downloadError || !image) return;
       const dataUrl = await blobToDataUrl(image);
@@ -127,6 +136,31 @@ export async function saveAccountBackgroundUpload(dataUrl: string): Promise<bool
       cacheControl: "3600",
     });
     return !uploadError;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deletes an uploaded picture from this device and from the account's storage.
+ * A deleted marble photo is also cleared from the account's marble choice.
+ * Null when signed out, true when the account copy is gone, false on a sync failure.
+ */
+export async function deleteAccountUpload(kind: UploadKind): Promise<boolean | null> {
+  saveUploadedImage(kind, null);
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) return null;
+    const { error: removeError } = await supabase.storage.from(BUCKET).remove([`${data.user.id}/${UPLOAD_OBJECTS[kind]}`]);
+    if (removeError) return false;
+    if (kind === "marble" && (data.user.user_metadata?.marble_appearance as SavedAppearance | undefined)?.kind === "custom") {
+      const { error: updateError } = await supabase.auth.updateUser({
+        data: { marble_appearance: { kind: "animal", animal: ANIMAL_MARBLE_OPTIONS[0].id } },
+      });
+      if (updateError) return false;
+    }
+    return true;
   } catch {
     return false;
   }

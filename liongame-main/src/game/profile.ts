@@ -1,4 +1,4 @@
-import { ANIMAL_MARBLE_OPTIONS, savePlayerBoxBackgroundImage, savePlayerBoxImage } from "./settings";
+import { ANIMAL_MARBLE_OPTIONS, loadPlayerBoxBackgroundImage, savePlayerBoxBackgroundImage, savePlayerBoxImage } from "./settings";
 import { supabase } from "./supabaseClient";
 import { isPresetBackground } from "./profileBackgrounds";
 
@@ -26,6 +26,11 @@ export function getPlayerProfile(user: { email?: string; user_metadata?: Record<
     : undefined;
   if (savedBoxImage) savePlayerBoxImage(savedBoxImage);
   if (savedBoxBackgroundImage) savePlayerBoxBackgroundImage(savedBoxBackgroundImage);
+  // The account chose no background (e.g. the uploaded photo was deleted on another device):
+  // drop an uploaded photo still cached here so it does not come back.
+  else if (metadata.player_box_background_image === null && loadPlayerBoxBackgroundImage()?.startsWith("data:image/")) {
+    savePlayerBoxBackgroundImage(null);
+  }
   return { name, avatar, boxImage: savedBoxImage, boxBackgroundImage: savedBoxBackgroundImage };
 }
 

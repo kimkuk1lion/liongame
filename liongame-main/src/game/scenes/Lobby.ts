@@ -31,7 +31,7 @@ import {
 import { isGuestMode, isSignedIn, setGuestMode, setSignedIn, supabase } from "../supabaseClient";
 import { loadSignedInPlayerProfile, saveSignedInPlayerProfile, type PlayerProfile } from "../profile";
 import { loadPlayerRecords } from "../records";
-import { loadAccountUploads, saveAccountBackgroundUpload, saveAccountMarbleAppearance } from "../appearanceSync";
+import { deleteAccountUpload, loadAccountUploads, saveAccountBackgroundUpload, saveAccountMarbleAppearance } from "../appearanceSync";
 import { PROFILE_BACKGROUNDS, presetBackgroundValue, resolveBoxBackground } from "../profileBackgrounds";
 import {
   getFriendRecords,
@@ -763,6 +763,7 @@ export class Lobby extends Scene {
       this.playerProfile = signedInProfile;
       if (signedInProfile.boxImage) this.playerBoxImage = signedInProfile.boxImage;
       if (signedInProfile.boxBackgroundImage) this.playerBoxBackgroundImage = signedInProfile.boxBackgroundImage;
+      else this.playerBoxBackgroundImage = loadPlayerBoxBackgroundImage();
     } else {
       this.playerProfile = {
         ...this.playerProfile,
@@ -850,6 +851,8 @@ export class Lobby extends Scene {
     selected: boolean;
     draw: (x: number, y: number, add: <T extends Phaser.GameObjects.GameObject>(object: T) => T) => void;
     pick: () => void;
+    /** Only uploaded pictures can be removed; built-in choices leave this out. */
+    remove?: () => void;
   }>) {
     const objects: Phaser.GameObjects.GameObject[] = [];
     const add = <T extends Phaser.GameObjects.GameObject>(object: T): T => {
@@ -889,6 +892,31 @@ export class Lobby extends Scene {
         .on("pointerover", () => panel.setFill(tile.selected ? PALETTE.sand : PALETTE.paper))
         .on("pointerout", () => panel.setFill(tile.selected ? PALETTE.sand : PALETTE.cream))
         .on("pointerup", () => { playSoundEffect("ui"); close(); tile.pick(); }));
+      const remove = tile.remove;
+      if (remove) {
+        // Delete badge in the corner the check mark does not use. Added after the tile's hit area,
+        // so it sits on top and a tap here never also picks the tile. The hit box is 96 units
+        // (about 35 px on a phone) while the drawn badge stays small.
+        const bx = x - tileWidth / 2 + 30;
+        const by = y - tileHeight / 2 + 30;
+        const badge = add(this.add.graphics());
+        const drawBadge = (hover: boolean) => {
+          badge.clear();
+          badge.fillStyle(hover ? PALETTE.redShade : PALETTE.ink, 0.9).fillCircle(bx, by, 24);
+          drawIcon(badge, "close", bx, by, 24, PALETTE.white);
+        };
+        drawBadge(false);
+        add(this.add.rectangle(bx, by, 96, 96, 0xffffff, 0.001)
+          .setInteractive({ useHandCursor: true })
+          .on("pointerover", () => drawBadge(true))
+          .on("pointerout", () => drawBadge(false))
+          .on("pointerup", (_pointer: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => {
+            event.stopPropagation();
+            playSoundEffect("ui");
+            close();
+            remove();
+          }));
+      }
     });
     add(addButton(this, CX, top + panelHeight - 90, 560, 110, "닫기", close, {
       tone: "neutral", size: TYPE.label, sound: () => playSoundEffect("ui"),
@@ -918,6 +946,7 @@ export class Lobby extends Scene {
         selected: current.kind === "custom",
         draw: (x, y, add) => { add(this.add.image(x, y, marblePreviewTexture(this, { kind: "custom", dataUrl: uploaded })).setDisplaySize(118, 118)); },
         pick: () => { void this.selectUploadedMarble(uploaded); },
+        remove: () => { void this.deleteUploadedMarble(); },
       });
     }
     tiles.push({
@@ -950,7 +979,13 @@ export class Lobby extends Scene {
       tiles.push({ label: background.name, selected: current === value, draw: preview(value), pick: () => { void this.applyBoxBackground(value); } });
     });
     if (uploaded) {
-      tiles.push({ label: "내 사진", selected: current === uploaded, draw: preview(uploaded), pick: () => { void this.applyBoxBackground(uploaded); } });
+      tiles.push({
+        label: "내 사진",
+        selected: current === uploaded,
+        draw: preview(uploaded),
+        pick: () => { void this.applyBoxBackground(uploaded); },
+        remove: () => { void this.deleteUploadedBackground(); },
+      });
     }
     tiles.push({
       label: uploaded ? "새 사진 올리기" : "사진 올리기",
@@ -959,6 +994,55 @@ export class Lobby extends Scene {
       pick: () => this.choosePlayerBoxBackgroundImage(),
     });
     this.openPicker("박스 배경 고르기", 2, 420, 186, tiles);
+  }
+
+  private async deleteUploadedMarble() {
+    const confirmed = await gameConfirm("올린 구슬 사진을 지울까요? 지운 사진은 되돌릴 수 없어요.", {
+      title: "사진 지우기", okLabel: "지우기", cancelLabel: "취소",
+    });
+    if (!confirmed) {
+      void this.showMarblePicker();
+      return;
+    }
+    const wasSelected = this.marbleAppearance.kind === "custom";
+    const deleted = await deleteAccountUpload("marble");
+    let synced = deleted;
+    if (wasSelected) {
+      const fallback = { kind: "animal" as const, animal: ANIMAL_MARBLE_OPTIONS[0].id };
+      saveMarbleAppearance(fallback);
+      this.marbleAppearance = fallback;
+      const marbleSynced = await saveAccountMarbleAppearance(fallback);
+      if (marbleSynced === false) synced = false;
+    }
+    this.customizationMessage = synced === false
+      ? "이 기기에서는 지웠지만 계정에서 지우지 못했습니다. 인터넷 연결을 확인해 주세요."
+      : wasSelected ? "구슬 사진을 지우고 기본 사자 구슬로 바꿨어요." : "구슬 사진을 지웠어요.";
+    void this.showProfileCustomization();
+  }
+
+  private async deleteUploadedBackground() {
+    const confirmed = await gameConfirm("올린 배경 사진을 지울까요? 지운 사진은 되돌릴 수 없어요.", {
+      title: "사진 지우기", okLabel: "지우기", cancelLabel: "취소",
+    });
+    if (!confirmed) {
+      void this.showBackgroundPicker();
+      return;
+    }
+    const deleted = await deleteAccountUpload("background");
+    let synced = deleted;
+    const wasSelected = !!this.playerBoxBackgroundImage?.startsWith("data:image/");
+    if (wasSelected) {
+      savePlayerBoxBackgroundImage(null);
+      this.playerBoxBackgroundImage = null;
+      this.playerProfile = { ...this.playerProfile, boxBackgroundImage: undefined };
+      const profile = await loadSignedInPlayerProfile();
+      const profileSynced = profile ? await saveSignedInPlayerProfile({ ...profile, boxBackgroundImage: undefined }) : null;
+      if (profileSynced === false) synced = false;
+    }
+    this.customizationMessage = synced === false
+      ? "이 기기에서는 지웠지만 계정에서 지우지 못했습니다. 인터넷 연결을 확인해 주세요."
+      : wasSelected ? "배경 사진을 지우고 기본 배경으로 바꿨어요." : "배경 사진을 지웠어요.";
+    void this.showProfileCustomization();
   }
 
   private async selectUploadedMarble(dataUrl: string) {
