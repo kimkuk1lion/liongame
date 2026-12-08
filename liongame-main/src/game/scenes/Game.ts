@@ -1194,7 +1194,8 @@ export class Game extends Scene {
   }
 
   private createRoundedPlayerBoxBackground(sourceKey: string, playerIndex: number, width: number, height: number) {
-    const textureKey = `player-box-background-card-${playerIndex}-${Math.round(width)}x${Math.round(height)}`;
+    // Keyed by the source image too: textures outlive the scene, so a key without it would keep showing an old background.
+    const textureKey = `${sourceKey}-card-${playerIndex}-${Math.round(width)}x${Math.round(height)}`;
     if (this.textures.exists(textureKey)) return textureKey;
     const texture = this.textures.createCanvas(textureKey, Math.round(width * 2), Math.round(height * 2));
     if (!texture) return sourceKey;
