@@ -36,6 +36,7 @@ const TEXTURE_KEY = "board-3d-view";
 const RIM = 26;
 const RIM_HEIGHT = 30;
 const MARBLE_R = 22 * S;
+const MARBLE_SETTLE_MS = 300;
 const OBSTACLE_HEIGHT = 24 * S;
 const TILT_DEGREES = 24;
 const FOV = 26;
@@ -211,6 +212,8 @@ type MarbleView = {
   crown: THREE.Sprite;
   spin: THREE.Quaternion;
   last: { x: number; y: number } | null;
+  /** When the ball last rolled; its picture turns back up only once it has been still for a moment. */
+  movedAt: number;
 };
 
 type ObstacleView = { mesh: THREE.Object3D; born: number };
@@ -589,7 +592,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
       crown.visible = false;
       group.add(mane, ball, label, crown);
       this.scene3d.add(group);
-      this.marbles.push({ group, ball, label, mane, crown, spin: new THREE.Quaternion(), last: null });
+      this.marbles.push({ group, ball, label, mane, crown, spin: new THREE.Quaternion(), last: null, movedAt: 0 });
     });
   }
 
@@ -791,6 +794,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
         if (distance > 0.01 && distance < 200) {
           const axis = new THREE.Vector3(dz, 0, -dx).normalize();
           view.spin.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, distance / MARBLE_R));
+          view.movedAt = performance.now();
         }
       }
       view.last = { x: marble.x, y: marble.y };
@@ -875,9 +879,9 @@ export class ThreeBoardRenderer implements BoardRenderer {
       const back = 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2);
       view.mesh.scale.setScalar(0.2 + 0.8 * back);
     });
-    // Resting marbles turn their picture back up.
+    // Resting marbles turn their picture back up, but only after they have fully stopped.
     this.marbles.forEach((view) => {
-      view.spin.slerp(new THREE.Quaternion(), 0.08);
+      if (now - view.movedAt > MARBLE_SETTLE_MS) view.spin.slerp(new THREE.Quaternion(), 0.08);
       view.ball.quaternion.copy(view.spin);
     });
     sharedRenderer().renderer.render(this.scene3d, this.camera);
