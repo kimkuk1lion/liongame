@@ -183,3 +183,150 @@ export function gameInviteFriends(
     card.append(list, el("hr", "lg-dialog-rule"), button("닫기", "neutral", () => done()));
   }, undefined);
 }
+
+export type CropRect = { sx: number; sy: number; sw: number; sh: number };
+
+/**
+ * Lets the player choose which part of a photo to use: drag to move, slider / wheel / pinch to zoom.
+ * `aspect` is the output width / height; `round` shows a circular preview (marble skins).
+ * Resolves with the chosen region in the image's own pixels, or null when cancelled.
+ */
+export function gameCropImage(image: HTMLImageElement, options: { aspect: number; round?: boolean; title?: string; message?: string }) {
+  const iw = image.naturalWidth;
+  const ih = image.naturalHeight;
+  const aspect = options.aspect;
+  const MAX_ZOOM = 5;
+  let zoom = 1;
+  let cx = iw / 2;
+  let cy = ih / 2;
+  const rect = (): CropRect => {
+    // Size of the visible region in image pixels at the current zoom (zoom 1 = just covers the frame).
+    const coverW = Math.min(iw, ih * aspect);
+    const sw = coverW / zoom;
+    const sh = sw / aspect;
+    cx = Math.min(Math.max(cx, sw / 2), iw - sw / 2);
+    cy = Math.min(Math.max(cy, sh / 2), ih - sh / 2);
+    return { sx: cx - sw / 2, sy: cy - sh / 2, sw, sh };
+  };
+
+  return showDialog<CropRect | null>(options.title ?? "사진 범위 정하기", options.message ?? "끌어서 옮기고, 막대나 두 손가락으로 크기를 바꿔 보세요.", (card, done) => {
+    const stage = el("div", `lg-crop-stage${options.round ? " lg-crop-round" : ""}`);
+    stage.style.aspectRatio = String(aspect);
+    stage.style.setProperty("--lg-crop-aspect", String(aspect));
+    const canvas = el("canvas", "lg-crop-canvas");
+    stage.append(canvas);
+
+    const zoomRow = el("label", "lg-crop-zoom");
+    zoomRow.append(el("span", undefined, "−"));
+    const slider = el("input", "lg-crop-slider");
+    slider.type = "range";
+    slider.min = "1";
+    slider.max = String(MAX_ZOOM);
+    slider.step = "0.01";
+    slider.value = "1";
+    slider.setAttribute("aria-label", "확대");
+    zoomRow.append(slider, el("span", undefined, "+"));
+
+    const draw = () => {
+      const width = stage.clientWidth;
+      const height = stage.clientHeight;
+      if (!width || !height) return;
+      const ratio = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+      }
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      const { sx, sy, sw, sh } = rect();
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      if (options.round) {
+        const r = Math.min(canvas.width, canvas.height) / 2;
+        context.fillStyle = "rgba(61, 35, 20, 0.55)";
+        context.beginPath();
+        context.rect(0, 0, canvas.width, canvas.height);
+        context.arc(canvas.width / 2, canvas.height / 2, r - ratio, 0, Math.PI * 2);
+        context.fill("evenodd");
+        context.strokeStyle = "#fffdf6";
+        context.lineWidth = 3 * ratio;
+        context.beginPath();
+        context.arc(canvas.width / 2, canvas.height / 2, r - 2 * ratio, 0, Math.PI * 2);
+        context.stroke();
+      }
+    };
+
+    const setZoom = (next: number, anchorX = 0.5, anchorY = 0.5) => {
+      // Keep the point under the anchor (0..1 of the frame) still while zooming.
+      const before = rect();
+      const px = before.sx + before.sw * anchorX;
+      const py = before.sy + before.sh * anchorY;
+      zoom = Math.min(Math.max(next, 1), MAX_ZOOM);
+      const after = rect();
+      cx = px - after.sw * (anchorX - 0.5);
+      cy = py - after.sh * (anchorY - 0.5);
+      slider.value = String(zoom);
+      draw();
+    };
+
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinchStart: { dist: number; zoom: number } | null = null;
+    const pinchDistance = () => {
+      const [a, b] = [...pointers.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    stage.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      stage.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 2) pinchStart = { dist: pinchDistance(), zoom };
+    });
+    stage.addEventListener("pointermove", (event) => {
+      const last = pointers.get(event.pointerId);
+      if (!last) return;
+      const box = stage.getBoundingClientRect();
+      if (pointers.size === 1) {
+        const { sw } = rect();
+        const scale = sw / box.width;
+        cx -= (event.clientX - last.x) * scale;
+        cy -= (event.clientY - last.y) * scale;
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        draw();
+        return;
+      }
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 2 && pinchStart && pinchStart.dist > 0) {
+        const [a, b] = [...pointers.values()];
+        setZoom(
+          pinchStart.zoom * (pinchDistance() / pinchStart.dist),
+          ((a.x + b.x) / 2 - box.left) / box.width,
+          ((a.y + b.y) / 2 - box.top) / box.height,
+        );
+      }
+    });
+    const release = (event: PointerEvent) => {
+      pointers.delete(event.pointerId);
+      pinchStart = pointers.size === 2 ? { dist: pinchDistance(), zoom } : null;
+    };
+    stage.addEventListener("pointerup", release);
+    stage.addEventListener("pointercancel", release);
+    stage.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const box = stage.getBoundingClientRect();
+      setZoom(zoom * Math.exp(-event.deltaY * 0.0015), (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+    }, { passive: false });
+    slider.addEventListener("input", () => setZoom(Number(slider.value)));
+
+    const onResize = () => (stage.isConnected ? draw() : window.removeEventListener("resize", onResize));
+    window.addEventListener("resize", onResize);
+    const finish = (value: CropRect | null) => {
+      window.removeEventListener("resize", onResize);
+      done(value);
+    };
+
+    const row = el("div", "lg-row");
+    row.append(button("취소", "neutral", () => finish(null)), button("적용", "primary", () => finish(rect())));
+    card.append(stage, zoomRow, row);
+    requestAnimationFrame(draw);
+  }, null);
+}

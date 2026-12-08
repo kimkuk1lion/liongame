@@ -62,7 +62,7 @@ import { PALETTE, PLAYER_COLORS, PLAYER_COLOR_SHADES, TYPE } from "../theme";
 import { addLogo, addMascot, marblePreviewTexture } from "../brand";
 import { openGameGuide } from "../gameGuide";
 import { isTutorialDone, resetTutorial } from "../tutorial";
-import { gameAlert, gameChoose, gameConfirm, gameInviteFriends, gamePrompt } from "../dialogs";
+import { gameAlert, gameChoose, gameConfirm, gameCropImage, gameInviteFriends, gamePrompt } from "../dialogs";
 import { InviteInbox, sendRoomInvite, type RoomInvite } from "../invites";
 import type { PlayerRecords } from "../records";
 
@@ -1054,24 +1054,18 @@ export class Lobby extends Scene {
       const sourceUrl = URL.createObjectURL(file);
       const image = new Image();
       image.onload = async () => {
+        const crop = await gameCropImage(image, { aspect: 1, round: true, title: "구슬 사진 범위" });
+        if (!crop) {
+          URL.revokeObjectURL(sourceUrl);
+          return;
+        }
         try {
-          const square = Math.min(image.naturalWidth, image.naturalHeight);
           const canvas = document.createElement("canvas");
           canvas.width = 160;
           canvas.height = 160;
           const context = canvas.getContext("2d");
           if (!context) throw new Error("이미지를 처리하지 못했습니다.");
-          context.drawImage(
-            image,
-            (image.naturalWidth - square) / 2,
-            (image.naturalHeight - square) / 2,
-            square,
-            square,
-            0,
-            0,
-            160,
-            160,
-          );
+          context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, 160, 160);
           let dataUrl = canvas.toDataURL("image/webp", 0.82);
           if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/jpeg", 0.82);
           const appearance = { kind: "custom" as const, dataUrl };
@@ -1133,26 +1127,18 @@ export class Lobby extends Scene {
       const sourceUrl = URL.createObjectURL(file);
       const image = new Image();
       image.onload = async () => {
+        const crop = await gameCropImage(image, { aspect: 360 / 112, title: "배경 사진 범위" });
+        if (!crop) {
+          URL.revokeObjectURL(sourceUrl);
+          return;
+        }
         try {
           const canvas = document.createElement("canvas");
           canvas.width = 360;
           canvas.height = 112;
           const context = canvas.getContext("2d");
           if (!context) throw new Error("이미지를 처리하지 못했습니다.");
-          const targetRatio = canvas.width / canvas.height;
-          const sourceRatio = image.naturalWidth / image.naturalHeight;
-          let sourceX = 0;
-          let sourceY = 0;
-          let sourceWidth = image.naturalWidth;
-          let sourceHeight = image.naturalHeight;
-          if (sourceRatio > targetRatio) {
-            sourceWidth = image.naturalHeight * targetRatio;
-            sourceX = (image.naturalWidth - sourceWidth) / 2;
-          } else {
-            sourceHeight = image.naturalWidth / targetRatio;
-            sourceY = (image.naturalHeight - sourceHeight) / 2;
-          }
-          context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
+          context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
           let dataUrl = canvas.toDataURL("image/webp", 0.68);
           if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/jpeg", 0.68);
           if (dataUrl.length > 140_000) throw new Error("이미지 용량을 줄이지 못했습니다. 다른 사진을 선택해 주세요.");
