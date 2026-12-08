@@ -346,46 +346,369 @@ export const ITEM_GUIDE: Array<{ type: GameItemType; icon: IconKind; how: string
   { type: "magnet", icon: "magnet", how: "누르고 발사", body: "목표 홀 근처를 지나면 홀 쪽으로 끌려가요. 사자일 땐 가까운 구슬 쪽으로 끌려가요." },
 ];
 
-/** Item list overlay: what each pickup looks like and what it does. */
+/* ===================================================== item guide (paged) */
+
+const ITEM_W = 840;
+const ITEM_H = 600;
+const BLOCK_FILL = 0xf6ead2;
+const GRASS = 0x58b548;
+
+type ItemDemo = {
+  /** Loop length in ms. */
+  period: number;
+  /** Draws one frame; t runs 0..1 over the loop. Texts are made once per page in `setup`. */
+  draw: (g: Phaser.GameObjects.Graphics, t: number, time: number, ui: ItemDemoUi) => void;
+};
+type ItemDemoUi = { caption: Phaser.GameObjects.Text; pop: Phaser.GameObjects.Text; labels: Phaser.GameObjects.Text[] };
+
+const ease = Phaser.Math.Easing;
+const clamp01 = (v: number) => Phaser.Math.Clamp(v, 0, 1);
+const span = (t: number, from: number, to: number) => clamp01((t - from) / (to - from));
+
+function drawField(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(PALETTE.board, 1).fillRect(0, 0, ITEM_W, ITEM_H);
+  g.fillStyle(GRASS, 1).fillRoundedRect(20, 20, ITEM_W - 40, ITEM_H - 40, 24);
+  g.fillStyle(PALETTE.grassShade, 0.14);
+  for (let x = 60; x < ITEM_W - 60; x += 140) g.fillRect(x, 20, 70, ITEM_H - 40);
+}
+function drawMarble(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, alpha = 1) {
+  g.fillStyle(PALETTE.ink, 0.25 * alpha).fillEllipse(x + 4, y + r * 0.7, r * 1.8, r * 0.7);
+  g.fillStyle(color, alpha).fillCircle(x, y, r).lineStyle(5, PALETTE.ink, 0.9 * alpha).strokeCircle(x, y, r);
+  g.fillStyle(PALETTE.white, 0.75 * alpha).fillCircle(x - r * 0.32, y - r * 0.34, r * 0.26);
+}
+function drawHole(g: Phaser.GameObjects.Graphics, x: number, y: number) {
+  g.fillStyle(0x1d1209, 1).fillCircle(x, y, 44).lineStyle(7, PALETTE.orange, 1).strokeCircle(x, y, 44);
+}
+function drawWall(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, fill: number, alpha = 1, scale = 1) {
+  const sw = w * scale;
+  const sh = h * scale;
+  g.fillStyle(PALETTE.ink, 0.25 * alpha).fillRoundedRect(x - sw / 2 + 4, y - sh / 2 + 7, sw, sh, 10);
+  g.fillStyle(fill, alpha).fillRoundedRect(x - sw / 2, y - sh / 2, sw, sh, 10);
+  g.lineStyle(5, PALETTE.ink, 0.92 * alpha).strokeRoundedRect(x - sw / 2, y - sh / 2, sw, sh, 10);
+}
+function drawArrow(g: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, length: number, color: number, alpha = 1) {
+  const tipX = x + Math.cos(angle) * length;
+  const tipY = y + Math.sin(angle) * length;
+  g.lineStyle(14, PALETTE.ink, 0.5 * alpha).lineBetween(x, y, tipX, tipY);
+  g.lineStyle(9, color, alpha).lineBetween(x, y, tipX, tipY);
+  const head = 30;
+  const left = angle + Math.PI * 0.8;
+  const right = angle - Math.PI * 0.8;
+  g.fillStyle(color, alpha).lineStyle(4, PALETTE.ink, 0.8 * alpha)
+    .fillTriangle(tipX + Math.cos(angle) * 12, tipY + Math.sin(angle) * 12, tipX + Math.cos(left) * head, tipY + Math.sin(left) * head, tipX + Math.cos(right) * head, tipY + Math.sin(right) * head)
+    .strokeTriangle(tipX + Math.cos(angle) * 12, tipY + Math.sin(angle) * 12, tipX + Math.cos(left) * head, tipY + Math.sin(left) * head, tipX + Math.cos(right) * head, tipY + Math.sin(right) * head);
+}
+function drawDashed(g: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number, color: number, alpha: number) {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  g.lineStyle(6, color, alpha);
+  for (let d = 0; d < length; d += 34) {
+    const e = Math.min(length, d + 20);
+    g.lineBetween(x1 + ux * d, y1 + uy * d, x1 + ux * e, y1 + uy * e);
+  }
+}
+function drawToken(g: Phaser.GameObjects.Graphics, x: number, y: number, type: GameItemType, r = 30) {
+  const detail = GAME_ITEM_DETAILS[type];
+  g.fillStyle(PALETTE.white, 1).fillCircle(x, y, r).lineStyle(5, PALETTE.ink, 1).strokeCircle(x, y, r);
+  g.fillStyle(detail.color, 1).fillCircle(x, y, r * 0.74);
+  drawIcon(g, ITEM_GUIDE.find((item) => item.type === type)!.icon, x, y, r, PALETTE.white);
+}
+/** "+100" floating up from a spot once the marble drops in. */
+function showPop(pop: Phaser.GameObjects.Text, x: number, y: number, k: number) {
+  pop.setPosition(x, y - 60 - 60 * k).setAlpha(k <= 0 ? 0 : k < 0.75 ? 1 : (1 - k) / 0.25);
+}
+
+const ITEM_DEMOS: Record<GameItemType, ItemDemo> = {
+  // Same needle swing on both sides; with the lens the shot direction only wobbles half as far.
+  "stability-lens": {
+    period: 2600,
+    draw: (g, _t, time, ui) => {
+      drawField(g);
+      drawDashed(g, ITEM_W / 2, 40, ITEM_W / 2, ITEM_H - 40, PALETTE.white, 0.5);
+      const swing = Math.sin(time / 300);
+      [{ cx: ITEM_W * 0.25, amp: 26 }, { cx: ITEM_W * 0.75, amp: 13 }].forEach(({ cx, amp }, side) => {
+        const mx = cx;
+        const my = ITEM_H - 200;
+        const spread = Phaser.Math.DegToRad(amp);
+        // Cone of where the shot can end up.
+        g.fillStyle(PALETTE.white, 0.22).slice(mx, my, 280, -Math.PI / 2 - spread, -Math.PI / 2 + spread, false).fillPath();
+        drawArrow(g, mx, my, -Math.PI / 2 + spread * swing, 230, side === 0 ? PALETTE.sun : 0x8fe3ff);
+        drawMarble(g, mx, my, 34, PLAYER_COLORS[0]);
+        // Timing gauge with the needle sweeping across.
+        const gy = ITEM_H - 92;
+        const half = 140;
+        g.fillStyle(PALETTE.white, 1).fillRoundedRect(cx - half, gy, half * 2, 30, 15);
+        g.fillStyle(0x4ee08f, 1).fillRect(cx - half * 0.32, gy, half * 0.64, 30);
+        g.lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(cx - half, gy, half * 2, 30, 15);
+        const nx = cx + (half - 16) * swing;
+        g.fillStyle(PALETTE.white, 1).fillTriangle(nx - 15, gy - 12, nx + 15, gy - 12, nx, gy + 14)
+          .lineStyle(4, PALETTE.ink, 0.95).strokeTriangle(nx - 15, gy - 12, nx + 15, gy - 12, nx, gy + 14);
+      });
+      drawToken(g, ITEM_W * 0.75 - 110, 68, "stability-lens", 26);
+      ui.labels[0].setText("렌즈 없음").setPosition(ITEM_W * 0.25, 68);
+      ui.labels[1].setText("렌즈 효과").setPosition(ITEM_W * 0.75 + 20, 68);
+    },
+  },
+  // Tap the board to drop a wall, then the rival's shot bounces off it.
+  "obstacle-kit": {
+    period: 4200,
+    draw: (g, t, time, ui) => {
+      drawField(g);
+      const hole = { x: ITEM_W / 2 + 10, y: 116 };
+      drawHole(g, hole.x, hole.y);
+      const wall = { x: ITEM_W / 2, y: 280, w: 260, h: 46 };
+      const tapK = span(t, 0.04, 0.2);
+      const build = span(t, 0.18, 0.28);
+      const fade = span(t, 0.9, 1);
+      if (tapK > 0 && build < 1) {
+        drawDashed(g, wall.x - wall.w / 2, wall.y, wall.x + wall.w / 2, wall.y, PALETTE.sun, 0.9 * tapK);
+      }
+      if (build > 0) drawWall(g, wall.x, wall.y, wall.w, wall.h, PALETTE.sun, 1 - fade, ease.Back.Out(build));
+      // Finger tap ripple.
+      if (t < 0.3) {
+        const ring = (time % 700) / 700;
+        g.lineStyle(6, PALETTE.white, (1 - ring) * (1 - build)).strokeCircle(wall.x, wall.y, 20 + 50 * ring);
+        g.fillStyle(PALETTE.white, 0.9 * (1 - build)).fillCircle(wall.x + 6, wall.y + 30, 18)
+          .lineStyle(4, PALETTE.ink, 0.8 * (1 - build)).strokeCircle(wall.x + 6, wall.y + 30, 18);
+      }
+      // Rival marble rolls up, hits the wall and bounces back.
+      const start = { x: ITEM_W / 2 + 20, y: ITEM_H - 150 };
+      const contactY = wall.y + wall.h / 2 + 32;
+      const up = ease.Quadratic.In(span(t, 0.34, 0.52));
+      const back = ease.Cubic.Out(span(t, 0.52, 0.74));
+      const y = back > 0 ? contactY + (ITEM_H - 200 - contactY) * back : start.y + (contactY - start.y) * up;
+      const x = start.x + (hole.x - start.x) * 0.1 * (back > 0 ? 1 - back : up);
+      if (t >= 0.52 && t < 0.62) {
+        const k = span(t, 0.52, 0.62);
+        g.lineStyle(7, PALETTE.white, 1 - k);
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI + (i / 5) * Math.PI;
+          g.lineBetween(x + Math.cos(a) * (40 + 20 * k), contactY - 20 + Math.sin(a) * (30 + 20 * k), x + Math.cos(a) * (60 + 30 * k), contactY - 20 + Math.sin(a) * (45 + 30 * k));
+        }
+      }
+      if (up > 0 && back <= 0) drawDashed(g, start.x, start.y, hole.x, hole.y + 50, PLAYER_COLORS[1], 0.35);
+      drawMarble(g, x, y, 32, PLAYER_COLORS[1], 1 - fade);
+      drawMarble(g, 130, ITEM_H - 200, 32, PLAYER_COLORS[0]);
+      ui.labels[0].setText("상대").setPosition(x, y + 54).setAlpha(1 - fade);
+      ui.labels[1].setText("나").setPosition(130, ITEM_H - 146);
+      ui.caption.setText(t < 0.3 ? "① 보드를 눌러 벽 설치" : "② 상대 길을 막아요!");
+    },
+  },
+  // The shot glows purple and passes straight through the wall into the hole.
+  "phase-shot": {
+    period: 3600,
+    draw: (g, t, time, ui) => {
+      drawField(g);
+      const hole = { x: ITEM_W / 2, y: 108 };
+      const start = { x: ITEM_W / 2, y: ITEM_H - 150 };
+      drawHole(g, hole.x, hole.y);
+      const purple = GAME_ITEM_DETAILS["phase-shot"].color;
+      const roll = ease.Sine.InOut(span(t, 0.22, 0.7));
+      const sink = span(t, 0.7, 0.78);
+      const y = start.y + (hole.y - start.y) * roll;
+      const wallY = ITEM_H / 2 - 10;
+      const inside = Math.abs(y - wallY) < 60 && roll > 0 && roll < 1;
+      drawWall(g, ITEM_W / 2, wallY, 420, 44, BLOCK_FILL, inside ? 0.55 : 1);
+      if (roll <= 0) drawArrow(g, start.x, start.y, -Math.PI / 2, 170 + 20 * Math.sin(time / 120), purple);
+      if (roll > 0 && roll < 1) {
+        for (let i = 4; i >= 1; i--) {
+          const ty = Math.min(start.y, y + i * 34);
+          g.fillStyle(purple, 0.12 * (5 - i)).fillCircle(start.x, ty, 30 - i * 3);
+        }
+      }
+      if (sink < 1) {
+        const r = 32 * (1 - ease.Quadratic.In(sink));
+        g.fillStyle(purple, 0.3 + 0.15 * Math.sin(time / 90)).fillCircle(start.x, y, r + 16);
+        drawMarble(g, start.x, y, r, PLAYER_COLORS[0], inside ? 0.55 : 1);
+      }
+      showPop(ui.pop, hole.x, hole.y, span(t, 0.74, 1));
+      ui.caption.setText(roll <= 0 ? "누르고 발사하면" : "벽을 그대로 통과!");
+    },
+  },
+  // Off-line shot curves into the hole once it gets close; the straight path would have missed.
+  magnet: {
+    period: 3800,
+    draw: (g, t, time, ui) => {
+      drawField(g);
+      const hole = { x: ITEM_W * 0.42, y: 160 };
+      const start = { x: ITEM_W * 0.3, y: ITEM_H - 140 };
+      const miss = { x: hole.x + 150, y: hole.y + 10 };
+      const red = GAME_ITEM_DETAILS.magnet.color;
+      for (let i = 0; i < 3; i++) {
+        const k = ((time / 1300) + i / 3) % 1;
+        g.lineStyle(6, red, 0.7 * (1 - k)).strokeCircle(hole.x, hole.y, 50 + 150 * k);
+      }
+      drawHole(g, hole.x, hole.y);
+      drawDashed(g, start.x, start.y, start.x + (miss.x - start.x) * 1.35, start.y + (miss.y - start.y) * 1.35, PALETTE.white, 0.55);
+      const roll = span(t, 0.12, 0.72);
+      const sink = span(t, 0.72, 0.8);
+      // Quadratic curve: heads for the miss point, then bends into the hole.
+      const k = ease.Sine.Out(roll);
+      const bx = (1 - k) * (1 - k) * start.x + 2 * (1 - k) * k * miss.x + k * k * hole.x;
+      const by = (1 - k) * (1 - k) * start.y + 2 * (1 - k) * k * miss.y + k * k * hole.y;
+      if (roll <= 0) drawArrow(g, start.x, start.y, Math.atan2(miss.y - start.y, miss.x - start.x), 150, PALETTE.sun);
+      if (sink < 1) drawMarble(g, bx, by, 32 * (1 - ease.Quadratic.In(sink)), PLAYER_COLORS[0]);
+      drawToken(g, hole.x + 96, hole.y - 70, "magnet", 26);
+      ui.labels[0].setText("원래 길").setPosition(miss.x + 90, miss.y - 40);
+      showPop(ui.pop, hole.x, hole.y, span(t, 0.76, 1));
+      ui.caption.setText(roll < 0.55 ? "홀 근처를 지나가면" : "쏙 끌려 들어가요!");
+    },
+  },
+};
+
+/** Paged item guide: one page per item with a looping animation of its effect. */
 export function openItemGuide(scene: Phaser.Scene) {
   const layer = scene.add.container(0, 0).setDepth(10_000);
   const centerX = GAME_WINDOW_WIDTH / 2;
   const panelWidth = 960;
-  const panelHeight = 1220;
+  const panelHeight = 1400;
   const panelTop = GAME_WINDOW_HEIGHT / 2 - panelHeight / 2;
-  const left = centerX - panelWidth / 2 + 56;
+  const mediaLeft = centerX - ITEM_W / 2;
+  const mediaTop = panelTop + 176;
 
   layer.add(addScrim(scene, 0.62));
   layer.add(addPanel(scene, centerX, GAME_WINDOW_HEIGHT / 2, panelWidth, panelHeight, { fill: PALETTE.paper, radius: 56 }));
-  layer.add(addText(scene, centerX, panelTop + 92, "아이템 설명", { size: TYPE.h1, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
+  const swipeZone = scene.add.zone(centerX, GAME_WINDOW_HEIGHT / 2, panelWidth, panelHeight).setInteractive();
+  layer.add(swipeZone);
+  layer.add(addText(scene, centerX, panelTop + 88, "아이템 설명", { size: TYPE.h1, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 14 }));
 
-  let top = panelTop + 200;
-  ITEM_GUIDE.forEach((item) => {
+  let destroyed = false;
+  let pageIndex = 0;
+  let pageLayer: Phaser.GameObjects.Container | null = null;
+  let tick: ((time: number) => void) | null = null;
+  const close = () => { if (!destroyed) layer.destroy(true); };
+
+  const closeX = centerX + panelWidth / 2 - 76;
+  const closeY = panelTop + 78;
+  const closeIcon = scene.add.graphics();
+  closeIcon.fillStyle(PALETTE.cream, 1).fillCircle(closeX, closeY, 44).lineStyle(5, PALETTE.ink, 0.92).strokeCircle(closeX, closeY, 44);
+  drawIcon(closeIcon, "close", closeX, closeY, 44, PALETTE.ink);
+  const closeHit = scene.add.zone(closeX, closeY, 110, 110).setInteractive({ useHandCursor: true });
+  closeHit.on("pointerup", () => { playSoundEffect("ui"); close(); });
+  layer.add([closeIcon, closeHit]);
+
+  const navY = panelTop + panelHeight - 130;
+  const prevButton = addButton(scene, centerX - 222, navY, 360, 140, "◀ 이전", () => onLeft(), {
+    tone: "neutral", size: TYPE.title, sound: () => playSoundEffect("ui"),
+  });
+  const nextButton = addButton(scene, centerX + 196, navY, 412, 140, "다음 ▶", () => {
+    if (pageIndex === ITEM_GUIDE.length - 1) close(); else go(pageIndex + 1);
+  }, { tone: "primary", size: TYPE.title, sound: () => playSoundEffect("ui") });
+  layer.add([prevButton, nextButton]);
+
+  const renderDemo = (target: Phaser.GameObjects.Container, type: GameItemType) => {
+    const frame = scene.add.graphics();
+    frame.fillStyle(PALETTE.creamShade, 1).fillRoundedRect(mediaLeft - 6, mediaTop - 6, ITEM_W + 12, ITEM_H + 12, 34);
+    target.add(frame);
+    const media = scene.add.container(mediaLeft, mediaTop);
+    target.add(media);
+    const maskShape = scene.make.graphics({}, false);
+    maskShape.fillStyle(0xffffff, 1).fillRoundedRect(mediaLeft, mediaTop, ITEM_W, ITEM_H, 30);
+    media.setMask(maskShape.createGeometryMask());
+    media.once("destroy", () => maskShape.destroy());
+    const g = scene.add.graphics();
+    const label = () => addText(scene, 0, 0, "", { size: TYPE.label, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 8 });
+    const ui: ItemDemoUi = {
+      caption: addText(scene, ITEM_W / 2, ITEM_H - 46, "", { size: TYPE.body, display: true, color: PALETTE.white, stroke: PALETTE.ink, strokeWidth: 11 }),
+      pop: addText(scene, 0, 0, "+100", { size: TYPE.h2, display: true, color: PALETTE.sun, stroke: PALETTE.ink, strokeWidth: 10 }).setAlpha(0),
+      labels: [label(), label()],
+    };
+    media.add([g, ...ui.labels, ui.pop, ui.caption]);
+    const border = scene.add.graphics();
+    border.lineStyle(6, PALETTE.ink, 0.92).strokeRoundedRect(mediaLeft, mediaTop, ITEM_W, ITEM_H, 30);
+    target.add(border);
+    const demo = ITEM_DEMOS[type];
+    const startedAt = scene.time.now;
+    return (time: number) => {
+      const elapsed = time - startedAt;
+      g.clear();
+      demo.draw(g, (elapsed % demo.period) / demo.period, elapsed, ui);
+    };
+  };
+
+  const go = (next: number) => {
+    if (destroyed) return;
+    pageIndex = Phaser.Math.Clamp(next, 0, ITEM_GUIDE.length - 1);
+    pageLayer?.destroy(true);
+    pageLayer = scene.add.container(0, 0);
+    layer.addAt(pageLayer, layer.getIndex(prevButton));
+    const item = ITEM_GUIDE[pageIndex];
     const detail = GAME_ITEM_DETAILS[item.type];
+    const isLast = pageIndex === ITEM_GUIDE.length - 1;
+
+    tick = renderDemo(pageLayer, item.type);
+    tick(scene.time.now);
+
+    const headY = mediaTop + ITEM_H + 90;
     const badge = scene.add.graphics();
-    badge.fillStyle(detail.color, 1).fillCircle(left + 54, top + 58, 54).lineStyle(5, PALETTE.ink, 0.92).strokeCircle(left + 54, top + 58, 54);
-    drawIcon(badge, item.icon, left + 54, top + 58, 58, PALETTE.white);
-    layer.add(badge);
-    const title = addText(scene, left + 140, top + 26, detail.name, { size: TYPE.title, originX: 0, originY: 0.5 });
-    layer.add(title);
-    layer.add(addText(scene, left + 140 + title.width + 20, top + 28, item.how, {
-      size: 26, bold: false, color: PALETTE.tealShade, originX: 0, originY: 0.5,
+    badge.fillStyle(detail.color, 1).fillCircle(0, 0, 46).lineStyle(5, PALETTE.ink, 0.92).strokeCircle(0, 0, 46);
+    drawIcon(badge, item.icon, 0, 0, 50, PALETTE.white);
+    const title = addText(scene, 0, 0, detail.name, { size: TYPE.h2, display: true, originX: 0, originY: 0.5 });
+    const how = addText(scene, 0, 0, item.how, { size: 28, color: PALETTE.tealShade, originX: 0, originY: 0.5 });
+    const rowWidth = 92 + 22 + title.width + 24 + how.width;
+    const rowLeft = centerX - rowWidth / 2;
+    badge.setPosition(rowLeft + 46, headY);
+    title.setPosition(rowLeft + 92 + 22, headY);
+    how.setPosition(rowLeft + 92 + 22 + title.width + 24, headY + 4);
+    pageLayer.add([badge, title, how]);
+
+    pageLayer.add(fitText(addText(scene, centerX, headY + 76, item.body, {
+      size: TYPE.small + 3, bold: false, color: PALETTE.inkSoft, originY: 0, wrap: 820, lineSpacing: 12,
+    }), 840, 200));
+
+    const dotsY = navY - 130;
+    const dots = scene.add.graphics();
+    const dotGap = 20;
+    const dotsWidth = 64 + (ITEM_GUIDE.length - 1) * (24 + dotGap);
+    let x = centerX - dotsWidth / 2;
+    ITEM_GUIDE.forEach((_, i) => {
+      if (i === pageIndex) {
+        dots.fillStyle(PALETTE.sun, 1).fillRoundedRect(x, dotsY - 12, 64, 24, 12).lineStyle(4, PALETTE.ink, 0.9).strokeRoundedRect(x, dotsY - 12, 64, 24, 12);
+        x += 64 + dotGap;
+      } else {
+        dots.fillStyle(PALETTE.creamShade, 1).fillCircle(x + 12, dotsY, 12);
+        x += 24 + dotGap;
+      }
+    });
+    pageLayer.add(dots);
+    pageLayer.add(addText(scene, centerX + panelWidth / 2 - 70, dotsY, `${pageIndex + 1}/${ITEM_GUIDE.length}`, {
+      size: TYPE.small, color: PALETTE.inkSoft, originX: 1,
     }));
-    const body = fitText(addText(scene, left + 140, top + 62, item.body, {
-      size: TYPE.small, bold: false, color: PALETTE.inkSoft, originX: 0, originY: 0, align: "left", wrap: 700,
-    }), 710, 200);
-    layer.add(body);
-    top += Math.max(150, 62 + body.displayHeight + 40);
+
+    prevButton.setEnabled(pageIndex > 0);
+    nextButton.setTone(isLast ? "go" : "primary").setText(isLast ? "알겠어요!" : "다음 ▶");
+  };
+
+  const onUpdate = (time: number) => tick?.(time);
+  scene.events.on("update", onUpdate);
+  const onLeft = () => { if (pageIndex > 0) go(pageIndex - 1); };
+  const onRight = () => { if (pageIndex < ITEM_GUIDE.length - 1) go(pageIndex + 1); };
+  scene.input.keyboard?.on("keydown-ESC", close);
+  scene.input.keyboard?.on("keydown-LEFT", onLeft);
+  scene.input.keyboard?.on("keydown-RIGHT", onRight);
+  let swipeStart: { x: number; y: number } | null = null;
+  swipeZone.on("pointerdown", (pointer: Phaser.Input.Pointer) => { swipeStart = { x: pointer.x, y: pointer.y }; });
+  const onPointerUp = (pointer: Phaser.Input.Pointer) => {
+    if (!swipeStart) return;
+    const dx = pointer.x - swipeStart.x;
+    const dy = pointer.y - swipeStart.y;
+    swipeStart = null;
+    if (Math.abs(dx) < 90 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (dx < 0) onRight(); else onLeft();
+  };
+  scene.input.on("pointerup", onPointerUp);
+
+  layer.once("destroy", () => {
+    destroyed = true;
+    tick = null;
+    scene.events.off("update", onUpdate);
+    scene.input.keyboard?.off("keydown-ESC", close);
+    scene.input.keyboard?.off("keydown-LEFT", onLeft);
+    scene.input.keyboard?.off("keydown-RIGHT", onRight);
+    scene.input.off("pointerup", onPointerUp);
   });
 
-  const close = () => {
-    layer.destroy(true);
-    scene.input.keyboard?.off("keydown-ESC", close);
-  };
-  layer.add(addButton(scene, centerX, panelTop + panelHeight - 120, 560, 140, "알겠어요!", close, {
-    tone: "primary", size: TYPE.h2, sound: () => playSoundEffect("ui"),
-  }));
-  layer.once("destroy", () => scene.input.keyboard?.off("keydown-ESC", close));
-  scene.input.keyboard?.on("keydown-ESC", close);
+  go(0);
   return layer;
 }
