@@ -1127,15 +1127,15 @@ export class Lobby extends Scene {
       const sourceUrl = URL.createObjectURL(file);
       const image = new Image();
       image.onload = async () => {
-        const crop = await gameCropImage(image, { aspect: 360 / 112, title: "배경 사진 범위" });
+        const crop = await gameCropImage(image, { aspect: 320 / 117, title: "배경 사진 범위" });
         if (!crop) {
           URL.revokeObjectURL(sourceUrl);
           return;
         }
         try {
           const canvas = document.createElement("canvas");
-          canvas.width = 360;
-          canvas.height = 112;
+          canvas.width = 320;
+          canvas.height = 117;
           const context = canvas.getContext("2d");
           if (!context) throw new Error("이미지를 처리하지 못했습니다.");
           context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
