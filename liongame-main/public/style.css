@@ -447,3 +447,44 @@ body {
   opacity: 1;
   cursor: default;
 }
+
+/* ---- sign-up window (src/game/signupDialog.ts) ---- */
+.lg-signup {
+  position: relative;
+}
+
+.lg-signup form {
+  margin-top: 6px;
+}
+
+.lg-dialog-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--lg-ink);
+  border-radius: 50%;
+  background: var(--lg-cream);
+  color: var(--lg-ink);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lg-dialog-close:focus-visible {
+  outline: 4px solid var(--lg-sun);
+  outline-offset: 2px;
+}
+
+.lg-signup h2 {
+  padding: 0 40px;
+}
+
+.lg-code-input {
+  font-size: 26px;
+  letter-spacing: 0.35em;
+  text-align: center;
+}

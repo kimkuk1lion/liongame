@@ -5,6 +5,7 @@ import { setGuestMode, setSignedIn, isGuestMode, supabase } from "../supabaseCli
 import { loadAccountMarbleAppearance } from "../appearanceSync";
 import { attachViewportOverlay, drawSavannaBackdrop } from "../uiKit";
 import { addLogo, addMascot } from "../brand";
+import { openSignupDialog } from "../signupDialog";
 
 type AuthLaunchData = { forceLogin?: boolean };
 
@@ -80,7 +81,19 @@ export class Auth extends Scene {
       void this.signIn(email.value.trim(), password.value, message);
     });
     byId("email-signup").addEventListener("click", () => {
-      void this.signUp(email.value.trim(), password.value, message);
+      if (this.busy) return;
+      message.textContent = "";
+      const closeSignup = openSignupDialog({
+        onStart: () => void this.enterGame(),
+        onClose: (signedUpEmail) => {
+          if (!signedUpEmail) return;
+          email.value = signedUpEmail;
+          password.value = "";
+          message.textContent = "메일 인증을 마쳤다면 가입한 비밀번호로 로그인해 주세요.";
+          password.focus();
+        },
+      });
+      this.events.once("shutdown", closeSignup);
     });
     byId("google-login").addEventListener("click", () => void this.signInWithGoogle(message));
     byId("guest-play").addEventListener("click", () => {
@@ -98,38 +111,19 @@ export class Auth extends Scene {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return this.finishRequest(message, "이메일 또는 비밀번호를 확인해 주세요.");
-      setGuestMode(false);
-      setSignedIn(true);
-      await loadAccountMarbleAppearance();
       playSoundEffect("ui");
-      this.scene.start("Lobby");
+      await this.enterGame();
     } catch {
       this.finishRequest(message, "로그인 연결에 실패했습니다. 인터넷 연결을 확인해 주세요.");
     }
   }
 
-  private async signUp(email: string, password: string, message: HTMLElement) {
-    if (!this.beginRequest(message)) return;
-    if (!email.includes("@")) return this.finishRequest(message, "올바른 이메일 주소를 입력해 주세요.");
-    if (!supabase) return this.finishRequest(message, "가입 연결 설정이 없습니다. 게스트로 플레이할 수 있습니다.");
-    if (password.length < 6) return this.finishRequest(message, "비밀번호는 6자 이상 입력해 주세요.");
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
-      });
-      if (error) return this.finishRequest(message, "가입에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.");
-      if (!data.session) {
-        return this.finishRequest(message, "가입 확인 이메일을 보냈습니다. 메일의 확인 링크를 누른 뒤 로그인해 주세요.");
-      }
-      setGuestMode(false);
-      setSignedIn(true);
-      await loadAccountMarbleAppearance();
-      this.scene.start("Lobby");
-    } catch {
-      this.finishRequest(message, "가입 연결에 실패했습니다. 인터넷 연결을 확인해 주세요.");
-    }
+  /** Shared post-login path: mark the account session and go to the lobby. */
+  private async enterGame() {
+    setGuestMode(false);
+    setSignedIn(true);
+    await loadAccountMarbleAppearance();
+    this.scene.start("Lobby");
   }
 
   private async signInWithGoogle(message: HTMLElement) {
