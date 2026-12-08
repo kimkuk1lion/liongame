@@ -48,6 +48,7 @@ export class Marble {
     onBounce?: (type: "wall" | "obstacle") => void,
     phaseThroughObstacles = false,
     magnetTarget?: { x: number; y: number },
+    fieldTop = 0,
   ) {
     if (!this.alive || this.inHole) {
       return false;
@@ -56,7 +57,7 @@ export class Marble {
 
     this.x += this.velocityX;
     this.y += this.velocityY;
-    const hitWall = this.bounceAtWalls();
+    const hitWall = this.bounceAtWalls(fieldTop);
     const hitObstacle = phaseThroughObstacles ? false : this.bounceAtObstacles(obstacles);
     if (hitWall) onBounce?.("wall");
     if (hitObstacle) onBounce?.("obstacle");
@@ -83,7 +84,7 @@ export class Marble {
     this.velocityY += (dy / distance) * pull;
   }
 
-  private bounceAtWalls() {
+  private bounceAtWalls(fieldTop: number) {
     let bounced = false;
     const minX = RADIUS;
     const maxX = GAME_WIDTH - RADIUS;
@@ -97,7 +98,7 @@ export class Marble {
       bounced = true;
     }
 
-    const minY = RADIUS;
+    const minY = fieldTop + RADIUS;
     const maxY = GAME_HEIGHT - RADIUS;
     if (this.y < minY) {
       this.y = minY + (minY - this.y);

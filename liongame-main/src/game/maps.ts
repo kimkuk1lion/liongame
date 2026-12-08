@@ -28,6 +28,8 @@ export type GameMap = {
   obstacleMaterial: ObstacleMaterial;
   holes: Hole[];
   obstacles: MapObstacle[];
+  /** Top edge of the playable field (a wall across the board); 0 = the whole board. */
+  fieldTop?: number;
 };
 
 // Every map's first hole sits at the same spot, centred above the start line,
@@ -113,6 +115,8 @@ const BASE_GAME_MAPS: GameMap[] = [
       { id: 2, x: 300, y: 590 },
     ],
     obstacles: [],
+    // Only the lower part of the board is used: a wall closes off everything above.
+    fieldTop: 470,
   },
 ];
 const scaleX = GAME_WIDTH / 618;
@@ -121,6 +125,7 @@ const scaleY = GAME_HEIGHT / 1339;
 export const GAME_MAPS: GameMap[] = BASE_GAME_MAPS.map((map) => ({
   ...map,
   holes: map.holes.map((hole) => ({ ...hole, x: hole.x * scaleX, y: hole.y * scaleY })),
+  fieldTop: (map.fieldTop ?? 0) * scaleY,
   obstacles: map.obstacles.map((obstacle) => ({
     ...obstacle,
     x: obstacle.x * scaleX,

@@ -241,8 +241,8 @@ export class TutorialCoach {
       }, {
         title: "1. 구슬 쏘기",
         body: "내 구슬을 꾹 누른 채 뒤로 당겨 보세요.\n당긴 반대쪽으로 날아가요!\n필드에 아이템 상자가 있어요.\n구슬이 지나가면 아이템을 얻어요.",
-        // Keep the path to the first hole visible.
-        anchorY: 640,
+        // Over the walled-off top of the practice map, so all three holes stay visible.
+        anchorY: 400,
       }, 0.55);
       if (fresh) this.playHand(me, args);
       return;

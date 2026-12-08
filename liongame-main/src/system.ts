@@ -271,7 +271,7 @@ export class System {
       const isMoving = marble.step(obstacles, () => {
         this.onSoundEffect?.("bounce");
         this.onImpact?.({ kind: "bounce", x: marble.x, y: marble.y, marbleId: marble.id });
-      }, usedItem === "phase-shot", usedItem === "magnet" ? this.magnetTargetFor(marble) : undefined);
+      }, usedItem === "phase-shot", usedItem === "magnet" ? this.magnetTargetFor(marble) : undefined, this.currentMap.fieldTop ?? 0);
       this.collectItems(marble);
       if (this.checkCollision(marble)) {
         this.finishTurn();
@@ -337,7 +337,7 @@ export class System {
       return false;
     }
     const minEdge = 46 * GAME_SCALE;
-    if (x < minEdge || x > GAME_WIDTH - minEdge || y < minEdge || y > GAME_HEIGHT - minEdge) return false;
+    if (x < minEdge || x > GAME_WIDTH - minEdge || y < (this.currentMap.fieldTop ?? 0) + minEdge || y > GAME_HEIGHT - minEdge) return false;
     const placed = { x, y, width: INSTALLED_OBSTACLE_WIDTH, height: INSTALLED_OBSTACLE_HEIGHT };
     const obstacles = [...this.currentMap.obstacles, ...this.installedObstacles];
     if (obstacles.some((obstacle) => rectanglesOverlap(placed, obstacle, 12 * GAME_SCALE))) return false;

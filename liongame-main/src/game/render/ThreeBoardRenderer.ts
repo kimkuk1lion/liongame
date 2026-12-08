@@ -247,6 +247,8 @@ export class ThreeBoardRenderer implements BoardRenderer {
   private readonly hiddenMarbles = new Set<number>();
   private marbleTextures = new Map<string, THREE.Texture>();
   private obstacleViews: ObstacleView[] = [];
+  /** Wooden block over the unused part of a smaller map (tutorial). */
+  private fieldCover: THREE.Mesh | null = null;
   private installedViews: ObstacleView[] = [];
   private pickupViews = new Map<string, THREE.Group>();
   private holes: Array<{ x: number; y: number }> = [];
@@ -711,6 +713,7 @@ export class ThreeBoardRenderer implements BoardRenderer {
       .join("|") + (state.obstaclesEnabled ? "" : "#off") + state.holes.map((h) => `${h.x},${h.y}`).join(";");
     if (this.renderedSignature === signature) return;
     this.paintFloor(state);
+    this.syncFieldCover(state.map.fieldTop ?? 0);
     this.obstacleViews.splice(0).forEach(({ mesh }) => this.disposeObject(mesh));
     if (state.obstaclesEnabled) {
       state.map.obstacles.forEach((obstacle) => {
@@ -719,6 +722,21 @@ export class ThreeBoardRenderer implements BoardRenderer {
       });
     }
     this.renderedSignature = signature;
+  }
+
+  private syncFieldCover(fieldTop: number) {
+    if (this.fieldCover) this.disposeObject(this.fieldCover);
+    this.fieldCover = null;
+    if (fieldTop <= 0) return;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(GAME_WIDTH, RIM_HEIGHT, fieldTop),
+      new THREE.MeshStandardMaterial({ color: PALETTE.board, roughness: 0.75 }),
+    );
+    mesh.position.set(0, RIM_HEIGHT / 2, wz(fieldTop / 2));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.scene3d.add(mesh);
+    this.fieldCover = mesh;
   }
 
   updateObstacleRotations(obstacles: readonly MapObstacle[]) {

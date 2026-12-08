@@ -102,6 +102,8 @@ export class PhaserBoardRenderer implements BoardRenderer {
   private holeImages: Phaser.GameObjects.Image[] = [];
   private holeLabels: Phaser.GameObjects.Text[] = [];
   private obstacleViews: ObstacleView[] = [];
+  /** Wooden cover over the unused part of a smaller map (tutorial). */
+  private fieldCover!: Phaser.GameObjects.Graphics;
   private installedCount = 0;
   private renderedSignature = "";
   private renderedMapIndex = -1;
@@ -133,6 +135,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.drawVignette();
     this.holeLayer = scene.add.container(0, 0);
     this.obstacleLayer = scene.add.container(0, 0);
+    this.fieldCover = scene.add.graphics();
     this.pickupLayer = scene.add.container(0, 0);
     this.aimGraphics = scene.add.graphics().setVisible(false);
     this.placementGraphics = scene.add.graphics().setVisible(false);
@@ -145,7 +148,7 @@ export class PhaserBoardRenderer implements BoardRenderer {
     this.readyArrowShape = scene.add.graphics();
     this.readyArrow = scene.add.container(0, 0, [this.readyArrowShape]).setVisible(false);
     this.board.add([
-      this.background, this.vignette, this.holeLayer, this.targetRing, this.pickupLayer, this.obstacleLayer,
+      this.background, this.vignette, this.fieldCover, this.holeLayer, this.targetRing, this.pickupLayer, this.obstacleLayer,
       this.aimGraphics, this.placementGraphics, this.readyGlow, this.turnRing, this.marbleLayer, this.readyArrow,
     ]);
     scene.tweens.add({ targets: glowRing, scale: 1.7, alpha: 0, duration: 950, repeat: -1, ease: "Cubic.easeOut" });
@@ -271,6 +274,12 @@ export class PhaserBoardRenderer implements BoardRenderer {
       .join("|") + (state.obstaclesEnabled ? "" : "#off");
     if (this.renderedMapIndex === state.mapIndex && this.renderedSignature === signature) return;
     this.background.setTexture(BACKGROUNDS[state.map.obstacleMaterial]);
+    const fieldTop = state.map.fieldTop ?? 0;
+    this.fieldCover.clear();
+    if (fieldTop > 0) {
+      this.fieldCover.fillStyle(PALETTE.board, 1).fillRect(0, 0, GAME_WIDTH, fieldTop);
+      this.fieldCover.fillStyle(0x2a160b, 1).fillRect(0, fieldTop - 8, GAME_WIDTH, 8);
+    }
     this.obstacleViews.splice(0).forEach(({ body, shadow }) => { body.destroy(); shadow.destroy(); });
     if (state.obstaclesEnabled) {
       state.map.obstacles.forEach((obstacle) => {

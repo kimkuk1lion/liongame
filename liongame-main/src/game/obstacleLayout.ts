@@ -254,7 +254,7 @@ function pickItemSpot(
 function isGoodItemSpot(x: number, y: number, map: GameMap, obstacles: readonly MapObstacle[], placed: readonly ItemSpot[]) {
   const S = GAME_SCALE;
   const margin = 40 * S;
-  if (x < margin || x > GAME_WIDTH - margin || y < margin || y > GAME_HEIGHT - margin) return false;
+  if (x < margin || x > GAME_WIDTH - margin || y < (map.fieldTop ?? 0) + margin || y > GAME_HEIGHT - margin) return false;
   if (inStartLane(x, y, 30 * S, map)) return false; // not on the opening shot or the start line
   if (startPositions(map, 4).some((start) => Math.hypot(x - start.x, y - start.y) < 90 * S)) return false;
   if (map.holes.some((hole) => Math.hypot(x - hole.x, y - hole.y) < 80 * S)) return false;

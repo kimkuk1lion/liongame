@@ -77,7 +77,7 @@ export function chooseAiShot(
     const mirroredTargets = [
       { x: radius * 2 - target.x, y: target.y },
       { x: 2 * (GAME_WIDTH - radius) - target.x, y: target.y },
-      { x: target.x, y: radius * 2 - target.y },
+      { x: target.x, y: 2 * ((map.fieldTop ?? 0) + radius) - target.y },
       { x: target.x, y: 2 * (GAME_HEIGHT - radius) - target.y },
     ];
     mirroredTargets.forEach((mirror) => {
@@ -157,7 +157,7 @@ function simulateShotValue(
     const stillMoving = moving.step(obstacles, (bounceType) => {
       hasBounce = true;
       if (bounceType === "wall") hasWallBounce = true;
-    });
+    }, false, undefined, map.fieldTop ?? 0);
     if (!moving.lion) {
       const target = map.holes[moving.hole];
       if (target && overlaps(target.x, target.y, moving.x, moving.y, HOLE_RADIUS, MARBLE_RADIUS + CONTACT_TOLERANCE)) {
